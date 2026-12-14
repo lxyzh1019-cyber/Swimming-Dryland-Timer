@@ -87,12 +87,14 @@ const CORE_SHELL = [
   "./core/screens/readiness.js",
   "./core/screens/progress.js",
   "./core/screens/grownup.js",
+  "./core/screens/report.js",
   "./core/screens/overlays.js",
   "./core/vm/today.js",
   "./core/vm/session.js",
   "./core/vm/readiness.js",
   "./core/vm/progress.js",
   "./core/vm/grownup.js",
+  "./core/vm/report.js",
   "./core/video.js",
   "./core/pose-worker.js"
 ];

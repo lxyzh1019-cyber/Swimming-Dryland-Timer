@@ -814,12 +814,12 @@ ok(tags(drawP("roomy").html).filter(t => t.tag === "button" && t.action === "red
    card, parent email and split check are grown-up controls: 48px, 15px, with
    inputs 48px tall and 16px text (iPad Safari zooms into anything smaller). */
 {
-  const sendOf = html => tags(html).find(t => t.tag === "button" && t.action === "sendWeeklyReport");
+  const sendOf = html => tags(html).find(t => t.tag === "button" && t.action === "openMyWeek");
   const fin = sscreen.sessionScreen(FINISH["report send"]);
   const b = sendOf(fin);
   ok(b && pxOf(b.style, "min-height") >= KID_TAP_MIN && pxOf(b.style, "font-size") >= 18, "finish: the send button is 56px, 18px");
-  ok(!sendOf(sscreen.sessionScreen(FINISH["report sent"])) && /Mail opened/.test(sscreen.sessionScreen(FINISH["report sent"])),
-     "finish: after the tap, a short Mail opened note in its place");
+  ok(!sendOf(sscreen.sessionScreen(FINISH["report sent"])) && /Your week is sent ✓/.test(sscreen.sessionScreen(FINISH["report sent"])),
+     "finish: once sent, a short Your week is sent note in its place");
   for (const wide of [true, false]) {
     const tv = tvm.buildTodayVM({ selectedDay: today, expanded: {}, isWide: wide });
     const v = { ...tv, todayKey: today, selectedKey: today, reportSend: { label: "📬 Send this week's report to a grown-up" } };
@@ -833,7 +833,9 @@ ok(tags(drawP("roomy").html).filter(t => t.tag === "button" && t.action === "red
   for (const wide of [true, false]) {
     const ov = gscreen.grownupScreen({ ...gvm.buildGrownupVM({ gsScope: "week", grownupTab: "overview", isWide: wide }), grownupUnlocked: true });
     ok(/data-weekly-report="1"/.test(ov), "grownup overview: the Weekly report card is drawn");
-    ["emailReport", "saveParentEmail"].forEach(a => {
+    ok(!/data-action="emailReport"/.test(ov) && /data-report-tables="1"/.test(ov) && /<table/.test(ov),
+       "grownup overview: the report is drawn as tables, read-only, with no Email it (R2: only she sends)");
+    ["saveParentEmail"].forEach(a => {
       const t = tags(ov).find(x => x.tag === "button" && x.action === a);
       ok(t && pxOf(t.style, "min-height") >= ADULT_TAP_MIN && pxOf(t.style, "font-size") >= 15, "grownup overview: " + a + " is 48px, 15px");
     });

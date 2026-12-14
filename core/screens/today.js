@@ -183,7 +183,7 @@ function dayPane(vm, wide) {
 
   const rest = dv.isRest ? `
     <div style="background:var(--hero-chip,rgba(255,255,255,0.16));border-radius:var(--radius-md);padding:${wide ? "16px 18px" : "14px 16px"};display:flex;flex-direction:column;gap:9px;margin-bottom:14px;">
-      <div style="font-size:13px;font-weight:900;letter-spacing:var(--ls-label);">TODAY'S RECOVERY</div>
+      ${(dv.recoveryItems || []).length ? `<div style="font-size:13px;font-weight:900;letter-spacing:var(--ls-label);">TODAY'S RECOVERY</div>` : ""}
       ${(dv.recoveryItems || []).map(r => `
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:15px;flex-shrink:0;">🧘</span>
@@ -197,8 +197,11 @@ function dayPane(vm, wide) {
      screen. Open/closed lives in main.js (toggleBlocks, ungated, not saved):
      every block tap repaints the screen, and a native <details> would snap
      shut each time. iPad keeps the list open, with no fold. */
-  const blocksOpen = wide || !!vm.blocksOpen;
-  const blocksFold = dv.showBlocksList && !wide && !(dv.parts && dv.showBlocksList) ? `
+  /* A care day on today (Sunday, a Recovery-light day; R1, 13 Dec 2026) shows
+     its list open with no fold, the same as a Mon–Sat today. */
+  const careToday = !!dv.careList && vm.selectedKey === vm.todayKey;
+  const blocksOpen = wide || !!vm.blocksOpen || careToday;
+  const blocksFold = dv.showBlocksList && !wide && !careToday && !(dv.parts && dv.showBlocksList && !dv.careList) ? `
     <button type="button" data-action="toggleBlocks" aria-expanded="${blocksOpen ? "true" : "false"}" style="width:100%;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;margin-bottom:${blocksOpen ? 10 : 16}px;background:var(--hero-chip,rgba(255,255,255,0.24));border:none;border-radius:var(--radius-md);cursor:pointer;color:var(--hero-text,#fff);font-family:inherit;font-weight:900;font-size:16px;text-align:left;">
       <span>${blocksOpen ? "Hide the blocks" : "See the " + plural(vm.blocks.length, "block")}</span><span aria-hidden="true" style="font-size:18px;">${blocksOpen ? "▴" : "▾"}</span>
     </button>` : "";
@@ -222,6 +225,7 @@ function dayPane(vm, wide) {
                   ${r.shortRounds.map(l => `<span style="display:block;font-size:13px;font-weight:700;line-height:1.35;" data-short-round="${l.slot}">${escapeHtml(l.text)}</span>`).join("")}` : `
                   <span>${escapeHtml(r.name)}${r.doseLabel ? ` <span style="font-weight:800;">· ${escapeHtml(r.doseLabel)}</span>` : ""}</span>
                   ${r.reason ? `<span style="display:block;font-size:13px;font-weight:700;line-height:1.35;">${escapeHtml(r.reason)}</span>` : ""}`}
+                  ${r.tight ? `<span style="display:block;font-size:13px;font-weight:800;line-height:1.35;" data-move-tight="1">${/^Still/.test(r.tight) ? "😣" : "😌"} ${escapeHtml(r.tight)}</span>` : ""}
                 </span>
                 <span style="display:flex;gap:4px;flex-shrink:0;" data-round-slots="${r.slots.length}">
                   ${r.slots.map(sl => `<span style="${sl.style}" title="${escapeHtml(sl.title)}" aria-label="${escapeHtml(sl.title)}" data-round-slot="${sl.slot}">${sl.icon}</span>`).join("")}
@@ -240,7 +244,7 @@ function dayPane(vm, wide) {
      blocks were two lists of the same three things, one under the other. On
      today's card each part row now opens to its moves, so the separate peek
      list is not drawn; other days keep the peek list (they have no Start). */
-  const mergedParts = !!dv.parts && dv.showBlocksList;
+  const mergedParts = !!dv.parts && dv.showBlocksList && !dv.careList;
   const blocksList = dv.showBlocksList && blocksOpen && !mergedParts ? `
     <div style="margin-bottom:9px;"><span style="display:inline-block;background:var(--hero-chip,transparent);border-radius:var(--radius-pill);padding:4px 12px;font-size:13px;font-weight:900;letter-spacing:var(--ls-loud);">${dv.blocksHint}</span></div>
     <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:${wide ? 18 : 16}px;">
@@ -315,7 +319,7 @@ function dayPane(vm, wide) {
      own day's main button colour. */
   const reportSend = vm.reportSend && vm.selectedKey === vm.todayKey ? `
     <div style="margin-bottom:12px;" data-report-send="1">
-      <button type="button" data-action="sendWeeklyReport" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;${kidButton("neutral")}">${escapeHtml(vm.reportSend.label)}</button>
+      <button type="button" data-action="openMyWeek" style="width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;${kidButton("neutral")}">${escapeHtml(vm.reportSend.label)}</button>
     </div>` : "";
 
   const footer = `

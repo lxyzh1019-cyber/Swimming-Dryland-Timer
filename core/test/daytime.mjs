@@ -40,6 +40,23 @@ const TOLERANCE = 20;
 const START = engine.SESSION_START_SECS;
 const training = Object.keys(data.DAYS).filter(k => !data.DAYS[k].spa);
 
+/* R4 (13 Dec 2026): a saved run's moves add up to the sitting. Each move's
+   real time runs from the end of the one before (the first from the saved
+   start), so the moves' real times add up to start → save within 5 s; and
+   the per-move plan (planSecs) adds up to the card's estimate. */
+const REPORT = await import(new URL("../vm/report.js", import.meta.url).href);
+function splitAddsUp(label, estSecs) {
+  const h = store.loadSessions(), rec = h[h.length - 1];
+  ok(rec && rec.startedAt && Date.parse(rec.startedAt) <= Date.parse(rec.isoDate), label + ": the record keeps its start time");
+  const times = REPORT.moveTimes(rec), real = REPORT.sittingRealSecs(rec);
+  const sum = times.reduce((a, t) => a + t.real, 0);
+  ok(times.length === rec.ledger.length && times.every(t => t.real != null && Math.abs(t.hold + t.extra + t.gap - t.real) < 0.01),
+     label + ": every move splits into hold + extra rounds + gaps");
+  ok(Math.abs(real - sum) <= 5, label + ": the per-move times add up to the sitting within 5 s (moves " + Math.round(sum) + " s, sitting " + Math.round(real) + " s)");
+  const plan = rec.ledger.reduce((a, r) => a + (Number(r.planSecs) || 0), 0);
+  ok(Math.abs(plan - estSecs) <= 15, label + ": the per-move plan adds up to the estimate (" + plan + " s of " + estSecs + " s)");
+}
+
 /* ---- 1. estimate vs run ---- */
 for (const d of Object.keys(data.DAYS)) {
   const light = data.DAYS[d].spa ? "recovery" : "green";
@@ -50,6 +67,7 @@ for (const d of Object.keys(data.DAYS)) {
     { onTick: (ms, s) => { secs = ms / 1000; answerAll().onTick(ms, s); } });
   ok(Math.abs(secs - est) <= TOLERANCE,
     d + ": the run ends within " + TOLERANCE + " s of the estimate (estimate " + est + " s, run " + secs + " s)");
+  splitAddsUp(d, est - START);
 }
 {
   useDefaults();
@@ -59,6 +77,7 @@ for (const d of Object.keys(data.DAYS)) {
     { onTick: (ms, s) => { secs = ms / 1000; answerAll().onTick(ms, s); } });
   ok(Math.abs(secs - est) <= TOLERANCE,
     "stretch: the run ends within " + TOLERANCE + " s of the estimate (estimate " + est + " s, run " + secs + " s)");
+  splitAddsUp("stretch", est - START);
 }
 
 /* A rep move with its own pace counts at that pace, not at the setting's 3 s. */
@@ -88,6 +107,40 @@ for (const d of Object.keys(data.DAYS)) {
 /* ---- 2. two stretch rounds ---- */
 same(data.MORNING_ROUNDS, 2, "the stretch is set to two rounds");
 same(engine.morningCircuits()[0].rounds, 2, "and the stretch circuit runs two rounds");
+
+/* ---- 2b. item S (13 Dec 2026): two rounds at the SAME total time ----
+   Each hold halved, the warm-up in round 1 only: 650 s of holds, about 13 min
+   on the card (the estimate is 785 s with the start), the splits one 45 s hold
+   a round with no timed sets, and the band in every Mon–Sat gear list. */
+{
+  useDefaults();
+  const c = engine.morningCircuits()[0];
+  const perRound = r => c.exercises.map(ex => data.exAtRound(ex, r)).filter(Boolean);
+  const warm = data.MORNING[0];
+  ok(/Warm Up/.test(warm.name) && warm.rounds === 1, "the warm-up is capped at round 1");
+  ok(perRound(1).includes(warm) && !perRound(2).includes(warm), "the warm-up runs in round 1 only");
+  same(perRound(1).length, data.MORNING.length, "round 1 runs every move");
+  same(perRound(2).length, data.MORNING.length - 1, "round 2 runs every move but the warm-up");
+  const holds = [1, 2].reduce((a, r) => a + perRound(r).reduce((b, ex) => b + ex.work, 0), 0);
+  same(holds, 650, "the holds add up to 650 s");
+  same(tvm.stretchMins(), 13, "the stretch card says 13 min");
+  const est = engine.estimateSessionSecs(engine.morningCircuits()) + START;
+  ok(est >= 760 && est <= 810, "the estimate is about 790 s (" + est + " s)");
+  data.MORNING.filter(m => /Split/.test(m.name)).forEach(m =>
+    ok(m.work === 45 && !m.timedSets && !m.setRest, m.name + ": one 45 s hold a round, no sets"));
+  ok(data.MORNING.every(m => !m.timedSets), "no stretch move is done in timed sets");
+  ok(!data.MORNING.some(m => /Doorway Chest|Thoracic Extension/.test(m.name)), "the doorway and roller moves are off the stretch");
+  ["Band Shoulder Dislocates", "Seated Shoulder Extension Stretch"].forEach(n => {
+    const m = data.MORNING.find(x => x.name === n);
+    ok(m && m.cue && m.parentWatch && m.redFlag && m.transfer && m.searchableName, n + ": every field the Library and the quiz read");
+    ok(m && /tutorial/.test(data.videoSearchQuery(m)), n + ": a demo search");
+  });
+  ok(data.MORNING_RULES.includes("Splits: 45 s a round, 2 rounds (90 s a day)")
+     && !data.MORNING_RULES.some(r => /3 × 30 s/.test(r)), "the card rule names the new split dose");
+  training.forEach(d => ok((data.DAYS[d].equipment || []).includes("Resistance band"), d + ": the band is in the day's gear (the stretch's band move)"));
+  const row = tvm.buildTodayVM({ selectedDay: training[0], expanded: {}, isWide: true }).blocks[0];
+  same(row.countLabel, (data.MORNING.length - 1) + " moves × 2 rounds + warm-up once", "the stretch row counts the warm-up once");
+}
 
 /* ---- 3. the right pane ---- */
 useDefaults();

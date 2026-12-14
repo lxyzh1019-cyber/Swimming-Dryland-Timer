@@ -78,9 +78,9 @@ export const UNGATED_ACTIONS = [
   // her answer "Was the clock right?" (9 Dec 2026): tunes only a moving step's
   // clock, 5 s at a time between a floor and a cap; never the reps, pays nothing
   "voteClock",
-  // round 16 PR 2 (D1): she sends the week's report to a grown-up — it opens
-  // her mail app with the report written out, and marks the week sent
-  "sendWeeklyReport",
+  // her week (R2, 13 Dec 2026): "My week" opens on her button; she reads it,
+  // reaches the bottom, then sends it (share sheet, or her mail app)
+  "openMyWeek", "closeMyWeek", "myWeekAtEnd", "sendMyWeek",
   "openDetail", "openDetailCur", "openDetailAt", "watchVideo", "closeDetail", "resumeFromDetail",
   // hiding the move panel and opening 👀 "what to watch for": views of her own
   // screen that store nothing. "I need to start over" (askRestart and its
@@ -134,7 +134,6 @@ export const GATE_REASON = {
   saveTrackerWeek: "record her personal-best numbers",
   saveSplitCheck: "record her split check",
   saveParentEmail: "change where the weekly report is emailed",
-  emailReport:    "email her weekly report",
   // Round 16 PR 3: the force-line check (Form check tab).
   videoMove:      "use the force-line check",
   openClip:       "open a clip in the force-line check",

@@ -432,6 +432,33 @@ export function buildTodayVM(state) {
   const record = recordForDay(selectedKey, records);
   const showActuals = !!(record && record.plan);
   const planState = showActuals ? record.plan : dayPlanState(selectedKey, { fragments: [] });
+  /* THE MOVE LIST ON A CARE DAY (R1, 13 Dec 2026). Sunday and a weekday her
+     Body Check turned into Recovery show their moves like Mon–Sat: before the
+     session every move with its dose, after it the per-move review from the
+     saved care rows, with each move's "still tight" answer. The list reads its
+     own plan (the recovery menu) so the training card's numbers, parts and
+     resume keep reading `planState` exactly as before. */
+  const careList = record && record.care && !isTrainingRecord(record) ? record : null;
+  const careDay = !!careList || !!(DAYS[selectedKey] && DAYS[selectedKey].spa);
+  const listPlan = careDay ? dayPlanState(selectedKey, { light: "recovery", rows: careList ? (careList.rows || []) : [] }) : planState;
+  const listActuals = showActuals || !!careList;
+  /* Her "still tight" answers per move, across the day's care sittings: the
+     extra rounds add up, the last answer stands. */
+  const tightByMove = new Map();
+  (careList ? careList.careFragments || [] : []).forEach(f => Object.entries(f.tightness || {}).forEach(([name, t]) => {
+    const g = tightByMove.get(name) || { asked: 0, extra: 0, stillTight: false, sore: false };
+    g.asked += Number(t.asked) || 0; g.extra += Number(t.extra) || 0;
+    if (Number(t.asked) > 0) g.stillTight = !!t.stillTight;
+    g.sore = g.sore || !!t.sore;
+    tightByMove.set(name, g);
+  }));
+  const tightLabel = name => {
+    const g = tightByMove.get(name);
+    if (!g || !g.asked) return "";
+    return (g.stillTight ? "Still tight" : "Loose now")
+      + (g.extra ? " · +" + plural(g.extra, "extra round") : "")
+      + (g.sore ? " · sore today, no extra round" : "");
+  };
   /* THE DAY, ONE ROW PER MOVE, ONE ICON PER ROUND.
 
      This printed one row per PERFORMANCE — a move in a three-round block got
@@ -460,8 +487,8 @@ export function buildTodayVM(state) {
   const slotStyle = (pill) => "width:22px;height:22px;border-radius:50%;flex-shrink:0;display:inline-flex;"
     + "align-items:center;justify-content:center;font-size:13px;font-weight:900;background:" + pill.bg + ";color:" + pill.ink + ";" + (pill.ring ? "box-shadow:inset 0 0 0 2px " + pill.ring + ";" : "");
   const reviewRows = (b) => {
-    if (!showActuals) return [];
-    const rows = (planState.moves || []).filter(m => m.block === b.block && m.circuit === b.name);
+    if (!listActuals) return [];
+    const rows = (listPlan.moves || []).filter(m => m.block === b.block && m.circuit === b.name);
     if (!rows.length) return [];
     /* The block's rounds in the order they were trained. Taken from the rows
        rather than counted from 1, because `round` is absolute across sittings
@@ -515,17 +542,17 @@ export function buildTodayVM(state) {
         .map(sl => ({ slot: sl.slot, round: sl.round, status: sl.status,
                       text: "Round " + sl.slot + ": " + (g.perRound.get(sl.round).reason || SLOT_WORDS[sl.status]) }));
       return { name: g.name, status, slots,
-               multiRound, shortRounds,
+               multiRound, shortRounds, tight: tightLabel(g.name),
                doseLabel, reason: (firstShort && firstShort.reason) || "" };
     });
   };
   /* The warm-up and main-set rows show the same minutes as the part rows and
      the chip — one sum, see trainingSplit. */
-  const daySplit = trainingSplit(planState.circuits || []);
-  const oneCircuit = k => (planState.circuits || []).filter(c => c.block === k).length === 1;
+  const daySplit = trainingSplit(listPlan.circuits || []);
+  const oneCircuit = k => (listPlan.circuits || []).filter(c => c.block === k).length === 1;
   const blockSplit = { warmup: oneCircuit("warmup") ? daySplit.warmup : 0, main: oneCircuit("main") ? daySplit.main : 0 };
-  let blocks = planState.blocks.map(b => {
-    const circuit = planState.circuits.find(c => c.block === b.block && c.name === b.name);
+  let blocks = listPlan.blocks.map(b => {
+    const circuit = listPlan.circuits.find(c => c.block === b.block && c.name === b.name);
     const exs = (circuit && circuit.exercises) || [];
     if (!exs.length) return null;
     const open = !!state.expanded[b.block];
@@ -549,10 +576,10 @@ export function buildTodayVM(state) {
          eighteen movements was the card arguing with itself. The tick is still
          reserved for a block actually FINISHED; how short the rest fell is the
          review's job, move by move. */
-      doneLabel: showActuals ? b.performed + " of " + b.planned : "",
+      doneLabel: listActuals ? b.performed + " of " + b.planned : "",
       mins: blockSplit[b.block] || b.mins,
-      isBlockDone: showActuals && b.planned > 0 && b.done >= b.planned,
-      isBlockSkipped: showActuals && b.performed === 0,
+      isBlockDone: listActuals && b.planned > 0 && b.done >= b.planned,
+      isBlockSkipped: listActuals && b.performed === 0,
       moves: exs.map(e => ({
         text: e.name + " · " + (e.byReps ? doseLines(e).short : e.dose), cue: e.cue,
         transfer: e.transfer || ""
@@ -571,7 +598,7 @@ export function buildTodayVM(state) {
   }).filter(Boolean).map((b, i) => ({
     ...b, rowBg: "var(--hero-row-bg," + (i % 2 === 0 ? "rgba(255,255,255,0.24)" : "rgba(255,255,255,0.12)") + ")"
   }));
-  const reviewLegend = showActuals ? moveReviewLegend() : "";
+  const reviewLegend = listActuals ? moveReviewLegend() : "";
 
   const gearLabel = (selDayFull.equipment || []).slice(0, 3).join(", ");
   // The day's PR sentinel doubles as the focus cue — it's the one thing to watch today.
@@ -885,7 +912,14 @@ export function buildTodayVM(state) {
      rendered a second "🧪 Explore the moves" directly underneath it. */
   dayView.showExplore = canLaunch && dayView.ctaAction !== "goExplore";
   if (dayView.isActive && !dayView.ctaSubtext && !(dayView.parts && dayView.parts.allAction)) dayView.ctaSubtext = (dayView.movesLabel || "") + " · about " + (dayView.mins || "?") + " min · that’s the whole thing — no surprises.";
-  dayView.showBlocksList = !!(dayView.isActive || dayView.isDone || dayView.isPreview || dayView.isMissed) && !isSpaDay && !careRec;
+  /* Every day lists its moves (R1, 13 Dec 2026), Sunday and a care day
+     included; a Sunday looked at from another day shows its list too. The
+     3-line recovery teaser is dropped where the full list is drawn. */
+  dayView.showBlocksList = !!(dayView.isActive || dayView.isDone || dayView.isPreview || dayView.isMissed
+    || (isSpaDay && dayView.isRest)) && blocks.length > 0;
+  if (dayView.showBlocksList && careDay) dayView.recoveryItems = [];
+  // A care day's list is the recovery menu, not the parts' blocks: drawn apart.
+  dayView.careList = careDay;
   dayView.blocksHint = dayView.isDone ? "REVIEW WHAT YOU DID 👀" : dayView.isPreview ? "PEEK AT WHAT'S COMING 👀" : dayView.isMissed ? "READY WHEN YOU ARE — PEEK INSIDE 👀" : "TAP A BLOCK TO PEEK INSIDE 👀";
   /* THE STRETCH ON THE DAY CARD (D1 A, D2 A — 11 Dec 2026). Mon–Sat starts
      with the morning stretch, so the peek list starts with it too — its moves,
@@ -912,7 +946,13 @@ export function buildTodayVM(state) {
     const row = {
       key: "morning", icon: "🧘", name: "Stretch",
       count: MORNING.length,
-      countLabel: nRounds > 1 ? plural(MORNING.length, "move") + " × " + nRounds + " rounds" : plural(MORNING.length, "move"),
+      /* A move capped at round 1 (the warm-up, item S) is said apart, so the
+         count matches the rows she will meet: 8 × 2 and the warm-up once. */
+      countLabel: (() => {
+        const once = nRounds > 1 ? MORNING.filter(e => Number(e.rounds) > 0 && e.rounds < nRounds).length : 0;
+        const every = MORNING.length - once;
+        return nRounds > 1 ? plural(every, "move") + " × " + nRounds + " rounds" + (once ? " + warm-up once" : "") : plural(MORNING.length, "move");
+      })(),
       doneLabel: "", mins: sMins,
 
       isBlockDone: stretchDoneThatDay, isBlockSkipped: false,

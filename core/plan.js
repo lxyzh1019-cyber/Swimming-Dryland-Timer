@@ -360,6 +360,9 @@ export function X(o) {
   if (Number(o.timedSets) > 1) ex.timedSets = Number(o.timedSets);
   if (Number(o.remindSecs) > 0) ex.remindSecs = Number(o.remindSecs);
   if (Array.isArray(o.byRound)) ex.byRound = o.byRound.slice();
+  /* `rounds`: the move runs in the first N rounds of its circuit only (the
+     stretch's warm-up: round 1 of 2). See exAtRound. */
+  if (Number(o.rounds) > 0) ex.rounds = Number(o.rounds);
   if (o.tip) ex.tip = o.tip;
   /* An open-ended timed move ("until tired", up to the clock): Done at any
      point after the first few seconds is the whole dose, not a ½. */

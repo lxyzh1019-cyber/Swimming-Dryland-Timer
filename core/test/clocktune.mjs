@@ -119,7 +119,9 @@ const finishHtml = sscreen.sessionScreen(fv);
 ok(finishHtml.includes('data-finish-clock-ask="1"') && finishHtml.includes("Was the clock right?")
    && (finishHtml.match(/data-action="voteClock"/g) || []).length === 3 * fv.clockAsk.moves.length,
    "the finish screen shows the card with three buttons a move");
-ok(!/\bpress\b/i.test(finishHtml.replace(/<[^>]+>/g, " ").replace(/Pallof Press/g, "")) , "no 'press' wording on the card");
+// The card only: the finish summary (R4) lists move names, and a move may be named "… Press".
+const cardOnly = sscreen.sessionScreen({ ...fv, sittingSummary: null });
+ok(!/\bpress\b/i.test(cardOnly.replace(/<[^>]+>/g, " ").replace(/Pallof Press/g, "")) , "no 'press' wording on the card");
 engine.voteStepClock("front", 2, "short");
 fv = finishVM();
 ok(fv.clockAsk.moves.find(m => m.key === "front").opts.find(o => o.vote === "short").picked, "her answer shows as picked");

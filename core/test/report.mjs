@@ -1,18 +1,21 @@
 /* ============================================================
-   THE WEEKLY REPORT (round 16 PR 2: W1–W3, D2–D6).
+   THE WEEKLY REPORT (round 16 PR 2: W1, D2–D6; 13 Dec 2026: R2–R5).
 
-   One plain-text report per Monday–Sunday week (Edmonton dates), built from
-   saved records only: the morning stretches, one line per session, one line
-   per station or move (done · partial · missed), the step log, the split
-   check, the Body Checks and pain stops, and her own answers. A grown-up
-   emails it; the girl can send it herself after Sunday's recovery.
+   One report model per Monday–Sunday week (Edmonton dates), built from saved
+   records only, drawn as real tables (at most four columns): her days with
+   plan vs real minutes, where the time went, the morning stretch move by
+   move, the training moves (done · short · missed), Sunday's recovery moves,
+   the step log, the split check, the Body Checks and pain stops, and her own
+   answers; plus the 5-line summary she sends with the file.
 
    Every number here is checked against the records this file seeds, never
    against today's plan. Runs against BOTH apps' content: nothing below names
    a move — names and labels come from the plan's own tables.
    ============================================================ */
-import { store, data, engine, outcome, util, gvm, sport, pinClock } from "./harness.mjs";
+import { store, data, engine, outcome, util, sport, pinClock } from "./harness.mjs";
 import { exAtRound } from "../plan.js";
+const rep = await import(new URL("../vm/report.js", import.meta.url).href);
+const repScreen = await import(new URL("../screens/report.js", import.meta.url).href);
 
 let passed = 0;
 const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); passed++; };
@@ -26,7 +29,6 @@ const shift = (iso, n) => { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate
 const dow = iso => DOW[new Date(iso + "T12:00:00Z").getUTCDay()];
 // Noon in Edmonton (UTC-6 in September and October).
 const noon = (iso, h = 18) => iso + "T" + String(h).padStart(2, "0") + ":00:00Z";
-const lines = (text) => text.split("\n");
 const keyOf = r => r.station ? "s|" + r.station : "n|" + r.name;
 const labelOf = r => r.station && CORE[r.station] ? CORE[r.station]
   : r.station && STEPS[r.station] ? STEPS[r.station].label : r.name;
@@ -76,16 +78,22 @@ function training(dayKey, date, light, opts = {}) {
     expectedWork: engine.countExpectedWork(circuits), expectedByRound: engine.countExpectedByRound(circuits),
     outcomeVersion: outcome.OUTCOME_VERSION, completedFully: !stopped && !opts.pain,
     mood: opts.mood || null, wentWell: opts.wentWell || null, nextTime: opts.nextTime || null,
+    ...(opts.dayPlannedSecs ? { dayPlannedSecs: opts.dayPlannedSecs } : {}),
     ...(opts.practice ? { practice: true } : {})
   };
   store.saveSession(entry);
   return entry;
 }
 function morning(date, paid = true, extra = {}) {
+  // Every round the stretch runs, each move in the rounds it runs in (the warm-up: round 1 only).
   const cs = engine.morningCircuits();
-  const ledger = cs.flatMap(c => c.exercises.map((ex, ei) => ({ name: ex.name, block: c.block, ci: 0, ei, round: 1,
-    driver: "time", plannedSecs: ex.work || 60, actualSecs: paid ? (ex.work || 60) : 0, repsPlanned: 0, repsCounted: 0,
-    status: paid ? "done" : "skipped", at: ++rowAt })));
+  const ledger = [];
+  cs.forEach((c, ci) => { for (let r = 1; r <= (c.rounds || 1); r++) c.exercises.forEach((ex, ei) => {
+    const x = exAtRound(ex, r);
+    if (x) ledger.push({ name: x.name, block: c.block, ci, ei, round: r,
+      driver: "time", plannedSecs: x.work || 60, actualSecs: paid ? (x.work || 60) : 0, repsPlanned: 0, repsCounted: 0,
+      status: paid ? "done" : "skipped", at: ++rowAt });
+  }); });
   store.saveSession({ app: sport.APP_ID, athlete: store.athleteId(), dayKey: ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][new Date(date + "T12:00:00Z").getUTCDay()],
     isoDate: noon(date, 13), dayIso: date, durationSecs: 600, sessionType: "morning", ledger, safetyStop: false,
     expectedWork: ledger.length, outcomeVersion: outcome.OUTCOME_VERSION, completedFully: paid, ...extra });
@@ -132,6 +140,13 @@ function tallies(from, to) {
   return g;
 }
 
+/* Helpers on the model: a section by key, a row by its first cell. */
+const sec = (R, key) => R.sections.find(x => x.key === key);
+const rowOf = (R, key, first) => (sec(R, key).rows || []).find(r => r[0] === first);
+const mainRow = (R, label) => { const m = sec(R, "moves"); const i = m.rows.findIndex((r, n) => r[0] === label && !m.warm[n]); return i < 0 ? null : { cells: m.rows[i], note: m.notes[i] }; };
+const warmRow = (R, label) => { const m = sec(R, "moves"); const i = m.rows.findIndex((r, n) => r[0] === label && m.warm[n]); return i < 0 ? null : { cells: m.rows[i], note: m.notes[i] }; };
+const dump = R => "\n--- report ---\n" + R.sections.map(x => "## " + x.title + "\n" + (x.rows || []).map(r => r.join(" | ")).join("\n")).join("\n") + "\n--------------";
+
 /* =========================================================================
    1. THE REPORT WEEK — Monday reports the week just finished; any other day
       reports this Monday–Sunday so far. Edmonton dates, both TZ runs.
@@ -150,33 +165,35 @@ function tallies(from, to) {
      "Mon Dec 7 reports Nov 30 – Dec 6; Sun Dec 13 reports Dec 7 – 13");
   /* The default is TODAY IN EDMONTON, not the UTC date. */
   let restore = pinClock("2026-09-21T05:00:00Z");   // Sun Sep 20, 23:00 in Edmonton
-  ok(gvm.weeklyReport().range.from === "2026-09-14", "late Sunday evening in Edmonton is still Sunday: this week");
+  ok(rep.weekReport().range.from === "2026-09-14", "late Sunday evening in Edmonton is still Sunday: this week");
   restore();
   restore = pinClock("2026-09-22T05:30:00Z");       // Mon Sep 21, 23:30 in Edmonton
-  ok(gvm.weeklyReport().range.from === "2026-09-14", "late Monday evening in Edmonton is still Monday: last week");
+  ok(rep.weekReport().range.from === "2026-09-14", "late Monday evening in Edmonton is still Monday: last week");
   restore();
   restore = pinClock("2026-09-22T07:00:00Z");       // Tue Sep 22, 01:00 in Edmonton
-  ok(gvm.weeklyReport().range.from === "2026-09-21", "just past midnight Tuesday: this week");
+  ok(rep.weekReport().range.from === "2026-09-21", "just past midnight Tuesday: this week");
   restore();
 }
 
 /* =========================================================================
-   2. AN EMPTY WEEK — every section prints "none recorded".
+   2. AN EMPTY WEEK — every section says so; the tables are drawn anyway.
    ========================================================================= */
 localStorage.clear(); store.migrate();
 store.updateSettings({ athleteName: "" });
 {
-  const r = gvm.weeklyReport("2026-09-21");
-  const L = lines(r.text);
+  const r = rep.weekReport("2026-09-21");
   ok(r.subject === "Weekly report — " + sport.ATHLETE_DEFAULT + " — Sep 14–20, 2026",
      "the subject names her (the default name when none is set) and the week: " + r.subject);
-  ok(L[0] === r.subject, "and the first line is the subject");
-  ok(L.includes("Morning stretches: 0 of 6"), "no stretch: 0 of 6");
-  ["Sessions", "Exercises", "Steps", "Split check", "Body Check and pain", "Her answers"].forEach(h =>
-    ok(L.includes(h + ": none recorded"), "an empty " + h + " section prints none recorded"));
-  const order = ["Morning stretches", "Sessions", "Exercises", "Steps", "Split check", "Body Check and pain", "Her answers"]
-    .map(h => L.findIndex(l => l.startsWith(h)));
-  ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "the seven sections, in order: " + order.join(", "));
+  ok(r.fileName === sport.ATHLETE_DEFAULT + " week 2026-09-14.html", "the file is <Name> week <Monday>.html: " + r.fileName);
+  ok(r.sections.map(x => x.key).join() === "days,over,stretch,moves,recovery,steps,split,body,answers",
+     "the sections, in order: " + r.sections.map(x => x.key).join());
+  ok(sec(r, "days").rows.length === 7 && sec(r, "days").rows.every(x => x[3] === "—"), "seven days, none with a sitting");
+  ["stretch", "moves", "recovery", "steps", "split", "body", "answers"].forEach(k =>
+    ok(!sec(r, k).rows.length, "an empty " + k + " section has no rows"));
+  ok(r.summary.length === 5 && r.summary[0] === "Stretch days: 0 of 6" && r.summary[4] === "Pain stop: none",
+     "the 5-line summary of an empty week: " + r.summary.join(" / "));
+  const html = repScreen.reportTables(r);
+  ok((html.match(/None this week\./g) || []).length === 7, "an empty section says None this week.");
 }
 
 /* =========================================================================
@@ -190,8 +207,8 @@ const coreKey = ["front", "sideplank", "twist", "hip", "back"].find(k => dayHas(
 const repMove = engine.assembleCircuits("tuesday", "yellow").find(c => c.block === "main").exercises.find(e => e.byReps && !e.station);
 ok(coreKey && repMove, "Monday has a core station (" + coreKey + ") and Tuesday a counted main move (" + (repMove && repMove.name) + ")");
 
-// Monday: green, all done; one core hold short in round 2.
-training("monday", W.mon, "green", { mood: "great", wentWell: "Strong holds", minutes: 24,
+// Monday: green, all done; one core hold short in round 2. Its day plan is saved (R5).
+training("monday", W.mon, "green", { mood: "great", wentWell: "Strong holds", minutes: 24, dayPlannedSecs: 25 * 60,
   fate: r => r.block === "main" && r.round === 2 && r.station === coreKey ? "partial" : "done", partialSecs: 30 });
 // Tuesday: yellow; the counted main move skipped in round 1 (⏭), partial in round 2.
 training("tuesday", W.tue, "yellow", { mood: "okay", nextTime: "Slow down", minutes: 19,
@@ -239,114 +256,150 @@ stepAt(W.fri, () => store.answerStepUp("hip", true));
 store.saveSplitCheck({ left: 20, right: 22, middle: 30 }, "2026-09-12");
 store.saveSplitCheck({ left: 18, right: 21, middle: null }, W.sat);
 
-const R = gvm.weeklyReport("2026-09-21");
-const T = R.text, L = lines(T);
-const show = "\n--- report ---\n" + T + "\n--------------";
+const R = rep.weekReport("2026-09-21");
+const show = dump(R);
 
 /* ---- subject, range ---- */
-ok(R.subject === "Weekly report — Robin — Sep 14–20, 2026" && L[0] === R.subject, "subject and first line: " + R.subject);
+ok(R.subject === "Weekly report — Robin — Sep 14–20, 2026", "subject: " + R.subject);
 ok(R.range.from === W.mon && R.range.to === W.sun, "the range is the week just finished");
+ok(R.fileName === "Robin week 2026-09-14.html", "the file name: " + R.fileName);
 
-/* ---- 1. morning stretches ---- */
-ok(L.includes("Morning stretches: 4 of 6"), "4 paid stretches Mon–Sat (Thu skipped, Fri practice, next Monday outside)" + show);
-
-/* ---- 2. sessions ---- */
+/* ---- the days: stretch, sessions, minutes plan → real (R5) ---- */
+ok(R.stretchDays === 4 && R.summary[0] === "Stretch days: 4 of 6",
+   "4 paid stretches Mon–Sat (Thu skipped, Fri practice, next Monday outside)" + show);
 const recs = outcome.dayRecords({ sessions: store.loadSessions(), dayProgress: () => null })
   .filter(r => r.date >= W.mon && r.date <= W.sun);
-const sessLines = L.filter(l => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun): (green|yellow|red|recovery),/.test(l));
-ok(sessLines.length === recs.length, "one session line per day record in the week (" + recs.length + ")" + show);
+const LIGHT = { green: "Green", yellow: "Yellow", red: "Red" };
 recs.forEach(r => {
   const want = r.care
-    ? dow(r.date) + ": recovery, " + r.performances.performed + " of " + r.performances.planned + " moves, " + r.minutes + " min"
-    : dow(r.date) + ": " + r.light + ", " + r.mainRoundsDone + " of " + r.roundsPlanned + " rounds, " + r.minutes + " min";
-  ok(L.includes(want), "session line: " + want);
+    ? "Recovery · " + r.performances.performed + " of " + r.performances.planned + " moves"
+    : LIGHT[r.light] + " · " + r.mainRoundsDone + " of " + r.roundsPlanned + " rounds";
+  ok(rowOf(R, "days", dow(r.date))[2].split(" + ").includes(want), dow(r.date) + "'s session cell has " + want + show);
 });
-ok(L.includes("Mon: green, 3 of 3 rounds, 24 min"), "Monday: green, 3 of 3 rounds, 24 min");
-ok(L.includes("Wed: green, 1 of 3 rounds, 15 min"), "Wednesday stopped in round 2: 1 of 3 rounds");
-ok(L.includes("Sun: recovery, " + sunMoves + " of " + sunMoves + " moves, 22 min"), "the Sunday recovery is a session line");
-ok(!L.some(l => /^Fri: (green|yellow|red|recovery),/.test(l)), "Friday's practice run is not a session");
+ok(rowOf(R, "days", "Mon")[2] === "Green · 3 of 3 rounds", "Monday: green, 3 of 3 rounds");
+ok(rowOf(R, "days", "Wed")[2] === "Green · 1 of 3 rounds", "Wednesday stopped in round 2: 1 of 3 rounds");
+ok(rowOf(R, "days", "Sun")[2].includes("Recovery · " + sunMoves + " of " + sunMoves + " moves"), "R3: the Sunday recovery is on its day row");
+ok(rowOf(R, "days", "Fri")[2] === "—", "Friday's practice run is not a session");
+ok(rowOf(R, "days", "Mon")[1] === "✓" && rowOf(R, "days", "Thu")[1] === "—" && rowOf(R, "days", "Sun")[1] === "", "the stretch column: Mon ✓, Thu —, Sun blank");
+// Monday: 25 min planned (its saved day plan); real = 24 min training + 10 min stretch.
+ok(rowOf(R, "days", "Mon")[3] === "25 → 34", "R5: Monday plan 25 → real 34 min: " + rowOf(R, "days", "Mon")[3]);
+ok(rowOf(R, "days", "Tue")[3] === "? → 29", "a day with no saved plan shows ? → its real minutes: " + rowOf(R, "days", "Tue")[3]);
+ok(R.sessionDays === 6 && R.summary[1] === "Sessions: 6 of 7 days", "sessions: 6 of 7 days (Fri only practised): " + R.summary[1]);
+ok(R.summary[2] === "Minutes this week: plan " + R.weekPlanMin + ", real " + R.weekRealMin, "the summary's minutes line: " + R.summary[2]);
+ok(R.summary[4] === "Pain stop: Thu", "the summary names the pain stop: " + R.summary[4]);
 
-/* ---- 3. exercises ---- */
-const tal = tallies(W.mon, W.sun);
-// The late Sunday-night row (Edmonton date Sun 20th) is in the week, and in these counts.
-const exHead = L.indexOf("Exercises (done · partial · missed):");
-ok(exHead > 0, "the exercises header names the three counts" + show);
-const merged = L.some(l => /^Warm-up: \d+ · \d+ · \d+$/.test(l));
-const sum = (pred, f) => [...tal.values()].filter(pred).reduce((a, t) => a + t[f], 0);
-// Warm-up rows she never reached (the day's saved ask less the main ask) are missed too (D6).
-const warmGone = plan.filter(p => p.date >= W.mon && p.date <= W.sun && p.fate === "unreached" && !p.main).length;
-if (merged) {
-  ok(L.includes("Warm-up: " + sum(t => t.warm, "done") + " · " + sum(t => t.warm, "partial") + " · " + (sum(t => t.warm, "missed") + warmGone)),
-     "the warm-up total equals the seeded warm-up rows, not-reached included" + show);
-} else {
-  for (const t of tal.values()) if (t.warm)
-    ok(L.includes(t.label + ": " + t.done + " · " + t.partial + " · " + t.missed) || L.some(l => l.startsWith(t.label + ": " + t.done + " · " + t.partial + " · " + t.missed + ",")),
-       "warm-up line for " + t.label + show);
-  ok(warmGone ? L.includes("Warm-up not reached: " + warmGone) : !L.some(l => l.startsWith("Warm-up not reached")),
-     "warm-up moves not reached: " + warmGone + show);
+/* ---- R3: the morning stretch, move by move ---- */
+{
+  const names = [...new Set(engine.morningCircuits().flatMap(c => c.exercises.map(e => e.name)))];
+  const st = sec(R, "stretch");
+  ok(st.rows.length === names.length && names.every(n => rowOf(R, "stretch", n)), "every stretch move has its own row (" + names.length + ")" + show);
+  // Five days held a stretch row: Mon, Tue, Wed, Sat paid and Thu's skipped one.
+  names.forEach(n => ok(rowOf(R, "stretch", n)[1] === "5", n + ": 5 days with a row"));
+  const one = rowOf(R, "stretch", names[1]);
+  ok(/^8 of 10$/.test(one[2]), "a move of both rounds: 8 full holds of 10 rows (Thu skipped twice): " + one[2]);
+  const warm = rowOf(R, "stretch", names[0]);
+  ok(warm[2] === "4 of 5", "the warm-up runs once a day: 4 of 5: " + warm[2]);
 }
+
+/* ---- training moves ---- */
+const tal = tallies(W.mon, W.sun);
+const warmGone = plan.filter(p => p.date >= W.mon && p.date <= W.sun && p.fate === "unreached" && !p.main).length;
+for (const t of tal.values()) if (t.warm) {
+  const row = warmRow(R, t.label);
+  ok(row && row.cells.slice(1).join() === [t.done, t.partial, t.missed].join(), "warm-up row for " + t.label + show);
+}
+ok(warmGone ? sec(R, "moves").extra.includes("Warm-up not reached: " + warmGone) : !sec(R, "moves").extra.some(l => l.startsWith("Warm-up not reached")),
+   "warm-up moves not reached: " + warmGone + show);
 const seedRows = plan.filter(p => p.date >= W.mon && p.date <= W.sun && !isWarm(p.row.block));
 for (const [k, t] of tal) {
   if (t.warm) continue;
   const rows = seedRows.filter(p => "m|" + keyOf(p.row) === k && (p.fate === "done" || p.fate === "partial"));
   const label = t.core ? t.label + " (step" + (t.steps.size > 1 ? "s " + Math.min(...t.steps) + "–" + Math.max(...t.steps) : " " + [...t.steps][0]) + ")" : t.label;
-  const line = L.find(l => l.startsWith(label + ": "));
-  ok(line, "a line for " + label + show);
-  ok(line.startsWith(label + ": " + t.done + " · " + t.partial + " · " + t.missed),
-     label + ": " + t.done + " done · " + t.partial + " partial · " + t.missed + " missed — " + line);
+  const row = mainRow(R, label);
+  ok(row, "a row for " + label + show);
+  ok(row.cells.slice(1).join() === [t.done, t.partial, t.missed].join(),
+     label + ": " + t.done + " done · " + t.partial + " short · " + t.missed + " missed — " + row.cells.join(" | "));
   if (!rows.length) continue;
   if (rows[0].row.driver === "reps") {
     const got = rows.reduce((a, p) => a + (p.fate === "done" ? 10 : 6), 0), want = rows.length * 10;
-    ok(line.endsWith(", " + got + " of " + want + " reps"), label + ": reps counted of planned — " + line);
+    ok(row.note === got + " of " + want + " reps", label + ": reps counted of planned — " + row.note);
   } else {
     const secs = rows.map(p => p.fate === "partial" ? (p.dayKey === "monday" ? 30 : 12)
       : p.dayKey === "saturday" && p.row.plannedSecs === 40 ? 38 : p.row.plannedSecs);
     const planS = Math.max(...rows.map(p => p.row.plannedSecs));
     const best = Math.max(...secs), avg = Math.round(secs.reduce((a, b) => a + b, 0) / secs.length);
-    ok(line.endsWith(", best " + best + " s, avg " + avg + " s of " + planS), label + ": best " + best + ", avg " + avg + " of " + planS + " — " + line);
+    ok(row.note === "best " + best + " s, avg " + avg + " s of " + planS, label + ": best " + best + ", avg " + avg + " of " + planS + " — " + row.note);
   }
 }
-const coreLine = L.find(l => l.startsWith(CORE[coreKey] + " (steps 1–2): "));
-ok(coreLine, "the station whose step moved mid-week shows both steps: " + coreLine);
-ok(L.findIndex(l => l.startsWith("Front (")) < L.findIndex(l => l.startsWith("Back (")), "core stations first, Front … Back");
-const repLine = L.find(l => l.startsWith(repMove.name + ": "));
-ok(/: \d+ · 1 · [1-9]\d* ?/.test(repLine), "⏭ and partial both counted on " + repMove.name + ": " + repLine);
+ok(mainRow(R, CORE[coreKey] + " (steps 1–2)"), "the station whose step moved mid-week shows both steps");
+{
+  const mv = sec(R, "moves").rows.map(r => r[0]);
+  ok(mv.findIndex(l => l.startsWith("Front (")) < mv.findIndex(l => l.startsWith("Back (")), "core stations first, Front … Back");
+}
+ok(/^\d+,1,[1-9]\d*$/.test(mainRow(R, repMove.name).cells.slice(1).join()), "⏭ and short both counted on " + repMove.name);
 const unnamedWeek = plan.filter(p => p.date >= W.mon && p.date <= W.sun && p.fate === "unreached" && p.main && !nameable(p)).length;
-ok(unnamedWeek > 0 && L.includes("Not reached, move not named: " + unnamedWeek),
+ok(unnamedWeek > 0 && sec(R, "moves").extra.includes("Not reached, move not named: " + unnamedWeek),
    "moves not reached that may change by round are a total of their own (" + unnamedWeek + ")" + show);
 
-/* ---- 4. steps ---- */
+/* ---- R3: Sunday's recovery moves ---- */
+{
+  const rc = sec(R, "recovery");
+  ok(rc.rows.length === sunMoves && rc.rows.every(r => r[1] === "1 of 1" && r[2] === "—" && r[3] === "0"),
+     "every Sunday recovery move has its own row: done 1 of 1, not asked, no extra rounds" + show);
+}
+
+/* ---- steps ---- */
 const sLabel = k => CORE[k] || (STEPS[k] && STEPS[k].label) || k;
-ok(L.includes("Wed: " + sLabel(coreKey) + " 1 → 2, set by a grown-up"), "a step set by a grown-up" + show);
-ok(L.includes("Thu: " + sLabel("hip") + " 1 → 2, she asked"), "her ask");
-ok(L.includes("Fri: " + sLabel("hip") + " 1 → 2, approved"), "and the grown-up's answer");
-ok(!L.some(l => l.includes(sLabel("back") + " 1 → 2")), "last week's step move is not in this week's report");
+const stepTexts = sec(R, "steps").rows.map(r => r.join(": "));
+ok(stepTexts.includes("Wed: " + sLabel(coreKey) + " 1 → 2, set by a grown-up"), "a step set by a grown-up" + show);
+ok(stepTexts.includes("Thu: " + sLabel("hip") + " 1 → 2, she asked"), "her ask");
+ok(stepTexts.includes("Fri: " + sLabel("hip") + " 1 → 2, approved"), "and the grown-up's answer");
+ok(!stepTexts.some(l => l.includes(sLabel("back") + " 1 → 2")), "last week's step move is not in this week's report");
 
-/* ---- 5. split check ---- */
-ok(L.includes("Sat: left 18 cm (-2), right 21 cm (-1), middle —"), "the latest split check, with the change since the one before" + show);
+/* ---- split check ---- */
+ok(rowOf(R, "split", "Sat").join() === "Sat,18 cm (-2),21 cm (-1),—", "the latest split check, with the change since the one before" + show);
 
-/* ---- 6. body check and pain ---- */
-ok(L.includes("Tue: Body Check yellow — Calf: tired"), "a non-green check with its zone and severity");
-ok(L.includes("Wed: Body Check stop — Knees: pain"), "the stop check is listed (D5)");
-ok(L.includes("Thu: session ended on a pain stop"), "the pain stop is listed");
-ok(!L.some(l => /^Mon: Body Check/.test(l)) && !L.some(l => l.includes("not right")), "a green check and last week's check are not");
+/* ---- body check and pain ---- */
+const bodyTexts = sec(R, "body").rows.map(r => r.join(": "));
+ok(bodyTexts.includes("Tue: Body Check yellow — Calf: tired"), "a non-green check with its zone and severity");
+ok(bodyTexts.includes("Wed: Body Check stop — Knees: pain"), "the stop check is listed (D5)");
+ok(bodyTexts.includes("Thu: Session ended on a pain stop"), "the pain stop is listed");
+ok(!bodyTexts.some(l => /^Mon: Body Check/.test(l)) && !bodyTexts.some(l => l.includes("not right")), "a green check and last week's check are not");
 
-/* ---- 7. her answers ---- */
-ok(L.includes("Mood: Mon 😀, Tue 🙂, Wed 😴, Sun 😀"), "mood per day" + show);
-ok(L.includes("Went well: Strong holds ×2"), "the went-well picks, counted");
-ok(L.includes("Next time: Slow down"), "the next-time picks");
+/* ---- her answers ---- */
+ok(rowOf(R, "answers", "Mood")[1] === "Mon 😀, Tue 🙂, Wed 😴, Sun 😀", "mood per day" + show);
+ok(rowOf(R, "answers", "Went well")[1] === "Strong holds ×2", "the went-well picks, counted");
+ok(rowOf(R, "answers", "Next time")[1] === "Slow down", "the next-time picks");
+
+/* ---- the tables: at most 4 columns, every row as wide as its head ---- */
+R.sections.forEach(x => {
+  ok(x.head.length <= 4, x.key + ": at most 4 columns");
+  ok(x.rows.every(r => r.length === x.head.length), x.key + ": every row as wide as its head");
+});
+{
+  const html = repScreen.reportTables(R, { grownup: true });
+  ok(!/white-space:\s*pre/.test(html), "no text lined up with spaces anywhere: real tables only");
+  // Browser check (14 Dec): a long cell kept on one line made the days table wider than a phone.
+  const tds = [...html.matchAll(/<td style="([^"]*)">([^<]*)/g)];
+  ok(tds.length > 20 && tds.filter(m => /white-space:nowrap/.test(m[1])).every(m => m[2].length <= 12 + 6),
+     "only short cells stay on one line; longer ones wrap");
+  ok((html.match(/<table/g) || []).length >= R.sections.filter(x => x.rows.length).length, "every section with rows is a <table>");
+  const file = repScreen.reportFile(R);
+  ok(file.startsWith("<!DOCTYPE html>") && !/<script/i.test(file) && !/<img/i.test(file) && !/src=|href=/.test(file),
+     "the file is one self-contained HTML page: no scripts, pictures or links");
+  ok(R.summary.every(l => file.includes(util.escapeHtml(l))), "the file opens with the 5-line summary");
+}
 
 /* ---- no planned seconds shown as done ---- */
 {
   localStorage.clear(); store.migrate();
   // One day: every hold of the core station cut short at 12 s, the rest done.
   training("monday", "2026-10-05", "green", { fate: r => r.station === coreKey && r.block === "main" ? "partial" : "done", partialSecs: 12 });
-  const one = gvm.weeklyReport("2026-10-07");
-  const ln = lines(one.text).find(l => l.startsWith(CORE[coreKey] + " (step 1): "));
-  ok(ln === CORE[coreKey] + " (step 1): 0 · 3 · 0, best 12 s, avg 12 s of 40", "held 12 s of 40 three times reads 12 s, never 40: " + ln);
-  ok(!lines(one.text).some(l => /^Warm-up: /.test(l)), "a short week keeps one line per warm-up station");
+  const one = rep.weekReport("2026-10-07");
+  const row = mainRow(one, CORE[coreKey] + " (step 1)");
+  ok(row && row.cells.slice(1).join() === "0,3,0" && row.note === "best 12 s, avg 12 s of 40", "held 12 s of 40 three times reads 12 s, never 40: " + (row && row.note));
   const warmStations = engine.assembleCircuits("monday", "green").find(c => c.block === "warmup").exercises.filter(e => e.station);
-  ok(warmStations.every(e => lines(one.text).some(l => l.startsWith(STEPS[e.station].label + ": 2 · 0 · 0"))),
+  ok(warmStations.every(e => { const w = warmRow(one, STEPS[e.station].label); return w && w.cells.slice(1).join() === "2,0,0"; }),
      "each warm-up station by its label, both rounds done");
 }
 
@@ -355,84 +408,115 @@ ok(L.includes("Next time: Slow down"), "the next-time picks");
   localStorage.clear(); store.migrate();
   let mainSeen = 0;
   training("monday", "2026-10-12", "green", { fate: r => r.block === "main" && ++mainSeen > 2 ? "stop" : "done" });
-  const t = gvm.weeklyReport("2026-10-14").text;
+  const t = rep.weekReport("2026-10-14");
   const want = plan.filter(p => p.date === "2026-10-12" && p.fate === "unreached" && p.main && !nameable(p)).length;
-  ok(want > 0 && lines(t).includes("Not reached, move not named: " + want),
-     "moves she never reached and the record never named are a total (" + want + "): " + lines(t).find(l => /^Not reached/.test(l)));
+  ok(want > 0 && sec(t, "moves").extra.includes("Not reached, move not named: " + want),
+     "moves she never reached and the record never named are a total (" + want + ")");
 }
 
 /* ---- warm-up moves she never reached (D6: missed = ⏭ + not reached) ---- */
 {
   localStorage.clear(); store.migrate();
-  // She stops at the first warm-up move of round 2: the rest of the warm-up and the whole main set are never written.
   training("tuesday", "2026-10-13", "green", { fate: r => r.block !== "main" && r.round === 2 ? "stop" : "done" });
-  const t = gvm.weeklyReport("2026-10-14").text;
+  const t = rep.weekReport("2026-10-14");
   const want = plan.filter(p => p.date === "2026-10-13" && p.fate === "unreached" && !p.main).length;
-  ok(want > 0 && lines(t).includes("Warm-up not reached: " + want),
-     "warm-up moves she never reached are counted (" + want + "): " + lines(t).find(l => /^Warm-up not reached/.test(l)));
+  ok(want > 0 && sec(t, "moves").extra.includes("Warm-up not reached: " + want),
+     "warm-up moves she never reached are counted (" + want + ")");
 }
 
 /* =========================================================================
-   4. THE MAILTO — RFC 6068: encoded address, subject and body; CRLF lines.
+   4. R4 — WHERE THE TIME WENT. A sitting with a saved start: each move's
+      real time runs from the end of the move before it; Hold + Extra rounds
+      + Gaps = real, and the moves' real times add up to the sitting.
+   ========================================================================= */
+localStorage.clear(); store.migrate();
+store.updateSettings({ athleteName: "Robin" });
+{
+  const t0 = Date.parse("2026-09-15T15:00:00Z");
+  const mk = (name, endSecs, o) => ({ name, block: "recovery", round: 1, driver: "time", status: "done", at: t0 + endSecs * 1000, ...o });
+  const ledger = [
+    mk("A", 50, { plannedSecs: 40, actualSecs: 40, planSecs: 52, planWorkSecs: 40 }),                       // 50 real, 52 plan: on plan
+    mk("B", 130, { plannedSecs: 60, actualSecs: 60, planSecs: 70, planWorkSecs: 60, extraSecs: 0 }),       // 80 real, +10: gaps
+    mk("C", 230, { plannedSecs: 30, actualSecs: 30, planSecs: 40, planWorkSecs: 30, extraSecs: 50, endAt: t0 + 260 * 1000 }),  // 130 real: extra rounds
+    mk("D", 300, { driver: "reps", plannedSecs: 0, actualSecs: 35, planSecs: 20, planWorkSecs: 15, status: "partial" })         // 40 real: reps
+  ];
+  const session = { app: sport.APP_ID, athlete: store.athleteId(), dayKey: "tuesday", isoDate: new Date(t0 + 305 * 1000).toISOString(),
+    startedAt: new Date(t0).toISOString(), dayIso: "2026-09-15", durationSecs: 290, plannedSecs: 180, sessionType: "spa",
+    light: "recovery", lightResult: "recovery", ledger, outcomeVersion: outcome.OUTCOME_VERSION, completedFully: true };
+  const times = rep.moveTimes(session);
+  ok(times.map(t => t.name).join() === "A,B,C,D" && times[2].real === 130 && times[3].real === 40, "each move runs from the end of the one before; C ends after its still-tight part");
+  times.forEach(t => ok(Math.abs(t.hold + t.extra + t.gap - t.real) < 0.001, t.name + ": hold + extra + gaps = real"));
+  const real = rep.sittingRealSecs(session);
+  ok(real === 305, "the sitting's real seconds: start to save: " + real);
+  ok(Math.abs(times.reduce((a, t) => a + t.real, 0) - real) <= 5, "the moves add up to the sitting within 5 s");
+  const by = Object.fromEntries(times.map(t => [t.name, t]));
+  ok(by.A.why === "" && by.B.why === "Gaps" && by.C.why === "Extra rounds" && by.D.why === "Hold" && by.D.holdWord === "Reps",
+     "the main reason: A none, B Gaps, C Extra rounds, D Hold (as Reps): " + times.map(t => t.name + "=" + t.why).join(" "));
+  store.saveSession(session);
+  const sum = rep.sittingSummary(session);
+  ok(sum.planMin === 3 && sum.realMin === 5 && sum.full === 3 && sum.total === 4, "the finish summary: plan 3 → real 5, 3 of 4 full");
+  ok(sum.over.map(o => o.name).join() === "C,D,B" && sum.over[0].why === "Extra rounds", "the 3 moves furthest over plan, with the reason: " + JSON.stringify(sum.over));
+  const card = repScreen.sittingSummaryCard(sum);
+  ok(/data-summary-over/.test(card) && card.includes("Extra rounds") && card.includes("3 of 4"), "the finish card draws it");
+  const W2 = rep.weekReport("2026-09-16");
+  ok(rowOf(W2, "over", "C")[2] === "Extra rounds", "the week's time-over table has C, by Extra rounds" + dump(W2));
+  ok(W2.summary[3].startsWith("Most over plan: C (+"), "the summary's top time-over move: " + W2.summary[3]);
+  const sit = W2.grownup.sittings[0];
+  ok(sit.rows.length === 4 && sit.rows.every(r => r.length === 4), "Grown-up Zone: one Move · Plan · Real · Why row per move");
+  ok(sit.rows.find(r => r[0] === "A")[3] === "on plan" && sit.rows.find(r => r[0] === "D")[3].startsWith("Hold +"),
+     "A on plan; D over by its reps: " + sit.rows.map(r => r.join("|")).join(" / "));
+  // An older sitting, saved before the start was kept: its table starts at the second move.
+  const old = rep.moveTimes({ ...session, startedAt: undefined });
+  ok(old[0].real === null && old.slice(1).every(t => t.real != null), "no saved start: the first move has no real time");
+  // Review fix: an older row has no plan of its own. Its clock alone would leave out the rest
+  // before it and read every move as over; it gets no plan, no over and no reason.
+  const noPlan = { ...session, ledger: session.ledger.map(({ planSecs, planWorkSecs, ...r }) => r) };
+  const np = rep.moveTimes(noPlan);
+  ok(np.every(t => t.plan === null && t.over === null && t.why === ""), "an older row: no plan, no over, no reason");
+  ok(rep.sittingSummary(noPlan).over.length === 0 && rep.sittingSummary(noPlan).planMin === null, "an older sitting: no plan minutes, nothing over");
+  ok(rep.sittingPlanSecs(session) === 182, "a sitting's plan is its own moves' plans (182 s), not the whole day's");
+  // Review fix: a move a few seconds over is on plan (OVER_SECS = 10).
+  const nearly = { ...session, ledger: session.ledger.map(r => r.name === "B" ? { ...r, planSecs: 75 } : r) };
+  ok(!rep.sittingSummary(nearly).over.some(o => o.name === "B"), "B 5 s over its plan is not listed over");
+}
+/* Review fix: a day whose only sitting did nothing (a pain stop before the first move) is not a session. */
+localStorage.clear(); store.migrate();
+{
+  training("thursday", "2026-09-17", "red", { pain: true, fate: () => "stop" });
+  const r = rep.weekReport("2026-09-18");
+  ok(r.sessionDays === 0 && r.summary[1] === "Sessions: 0 of 7 days" && r.summary[4] === "Pain stop: Thu",
+     "a pain stop before the first move: 0 sessions, the pain stop still named: " + r.summary.join(" / "));
+}
+/* Ran over or fell short more than once (the Grown-up Zone's weekly list). */
+{
+  const t0 = Date.parse("2026-09-16T15:00:00Z");
+  const sitting = (d, off) => ({ app: sport.APP_ID, athlete: store.athleteId(), dayKey: "wednesday", sessionType: "spa", light: "recovery",
+    isoDate: new Date(t0 + (d * 86400 + 200) * 1000).toISOString(), startedAt: new Date(t0 + d * 86400000).toISOString(), dayIso: shift("2026-09-16", d),
+    durationSecs: 200, outcomeVersion: outcome.OUTCOME_VERSION, ledger: [
+      { name: "E", block: "recovery", round: 1, driver: "time", status: "done", actualSecs: 30, planSecs: 40, at: t0 + (d * 86400 + 60) * 1000 },
+      { name: "F", block: "recovery", round: 1, driver: "time", status: "partial", actualSecs: 10, planSecs: 40, at: t0 + (d * 86400 + 100) * 1000 }] });
+  store.saveSession(sitting(0)); store.saveSession(sitting(1));
+  const W3 = rep.weekReport("2026-09-18");
+  ok(W3.grownup.repeats.rows.map(r => r.join("|")).join() === "E|2|0,F|0|2", "E ran over twice (+20 s), F fell short twice: " + JSON.stringify(W3.grownup.repeats.rows));
+}
+
+/* =========================================================================
+   5. HER FALLBACK MAIL — RFC 6068: encoded address, subject, the 5 lines.
    ========================================================================= */
 localStorage.clear(); store.migrate();
 store.updateSettings({ athleteName: "Robin", parentEmail: "mom+swim@example.com" });
 training("monday", W.mon, "green", { mood: "great" });
 {
-  const r = gvm.weeklyReport("2026-09-21");
-  const m = r.mailto.match(/^mailto:([^?]*)\?subject=([^&]*)&body=(.*)$/);
-  ok(m, "mailto:<to>?subject=…&body=…: " + r.mailto.slice(0, 80));
+  const r = rep.weekReport("2026-09-21");
+  const url = rep.summaryMailto(r);
+  const m = url.match(/^mailto:([^?]*)\?subject=([^&]*)&body=(.*)$/);
+  ok(m, "mailto:<to>?subject=…&body=…: " + url.slice(0, 80));
   ok(m[1] === "mom%2Bswim%40example.com", "the address is encoded: " + m[1]);
   ok(decodeURIComponent(m[2]) === r.subject, "the subject decodes to the subject");
-  ok(decodeURIComponent(m[3]) === r.text.replace(/\n/g, "\r\n"), "the body decodes to the text, with CRLF line breaks");
-  ok(/%0D%0A/.test(m[3]) && !/[\n\r ]/.test(r.mailto), "no raw line break or space in the URL");
+  ok(decodeURIComponent(m[3]) === r.summary.join("\r\n"), "the body is the 5-line summary, with CRLF line breaks");
+  ok(/%0D%0A/.test(m[3]) && !/[\n\r ]/.test(url), "no raw line break or space in the URL");
   store.updateSettings({ parentEmail: "" });
-  ok(gvm.weeklyReport("2026-09-21").mailto.startsWith("mailto:?subject="), "no parent email: the To is left empty");
-}
-
-/* =========================================================================
-   5. A FULL, BUSY WEEK stays inside W3: ≤ 2,000 characters, ≤ 50 lines
-      (the owner's limit, 2026-12-07: every W1 and D6 line kept).
-   ========================================================================= */
-localStorage.clear(); store.migrate();
-store.updateSettings({ athleteName: "Robin" });
-{
-  const B = ["2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03"];
-  const keys = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-  const moods = ["great", "okay", "tired", "okay", "great", "great"];
-  keys.forEach((k, i) => {
-    let n = 0;
-    training(k, B[i], i === 3 ? "yellow" : "green", { mood: moods[i], minutes: 24 + i,
-      wentWell: data.REFLECT_WELL[i % data.REFLECT_WELL.length], nextTime: data.REFLECT_NEXT[i % data.REFLECT_NEXT.length],
-      pain: i === 4, fate: r => { n++; return n % 7 === 0 ? "partial" : n % 11 === 0 ? "skipped" : "done"; } });
-    morning(B[i], true);
-  });
-  sunday("2026-10-04", { mood: "okay", wentWell: data.REFLECT_WELL[0] });
-  writeChecks([
-    check(B[0], 15, { suggestedLight: "yellow", finalLight: "yellow", abnormal: true, zoneSev: { 2: 2, 15: 3 } }),
-    check(B[2], 15, { suggestedLight: "red", finalLight: null, abnormal: true, ended: "stop", zoneSev: { 4: 4 }, severity: 4 }),
-    check(B[3], 15, { suggestedLight: "yellow", finalLight: "yellow", abnormal: true, zoneSev: { 12: 2 } })
-  ]);
-  stepAt(B[0], () => store.setStationStep("front", 2));
-  stepAt(B[1], () => store.askStepUp(["hip", "back"]));
-  stepAt(B[2], () => store.answerStepUp("hip", true));
-  stepAt(B[3], () => store.answerStepUp("back", false));
-  store.saveSplitCheck({ left: 22, right: 23, middle: 31 }, "2026-09-26");
-  store.saveSplitCheck({ left: 21, right: 23, middle: 29 }, B[5]);
-  const r = gvm.weeklyReport("2026-10-05");
-  const n = lines(r.text).length;
-  ok(gvm.REPORT_MAX_CHARS === 2000 && gvm.REPORT_MAX_LINES === 50, "the W3 limit is 2,000 characters and 50 lines");
-  ok(r.text.length <= 2000 && n <= 50, "a full, busy week: " + r.text.length + " characters, " + n + " lines (≤ 2,000 / ≤ 50)\n" + r.text);
-  // The warm-up is one total line only when its per-station lines would run past the limit (the plan's merge rule):
-  // swim's busy week needs it, skate's does not. Either way every main-set line stays.
-  const mergedBusy = lines(r.text).some(l => /^Warm-up: \d+ · \d+ · \d+$/.test(l));
-  const warmBusy = engine.assembleCircuits("monday", "green").find(c => c.block === "warmup").exercises.filter(e => e.station);
-  ok(mergedBusy || warmBusy.every(e => lines(r.text).some(l => l.startsWith(STEPS[e.station].label + ": "))),
-     "the warm-up is either one total line or one line per station" + "\n" + r.text);
-  console.log("  busy week warm-up: " + (mergedBusy ? "merged" : "one line per station"));
-  ["Sessions:", "Exercises (done · partial · missed):", "Steps:", "Split check:", "Body Check and pain:", "Her answers:"].forEach(h =>
-    ok(lines(r.text).includes(h), "and every section has content: " + h));
-  console.log("  full-week report: " + r.text.length + " characters, " + n + " lines");
+  ok(rep.summaryMailto(rep.weekReport("2026-09-21")).startsWith("mailto:?subject="), "no parent email: the To is left empty");
 }
 
 /* =========================================================================

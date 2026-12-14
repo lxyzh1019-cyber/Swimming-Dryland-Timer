@@ -605,6 +605,64 @@ export const BREAK_STEP_SECS = 0.5;
    at the end — what the session has always added to its own plan (+8). */
 export const SESSION_START_SECS = 8;
 
+/* ONE MOVE'S OWN SECONDS in the estimate: its setup, lead-in, the step
+   between clocks and its work (reps at its pace, or the clock with its side
+   switch and set breaks). The rests between moves are added by the callers.
+   Shared by estimateSessionSecs and stepPlanSecs so the two cannot drift. */
+function moveCoreSecs(ex) {
+  return setupSecs(ex) + leadInSecs(ex) + MOVE_STEP_SECS + workPlanSecs(ex);
+}
+/* The work itself in the estimate: the part a report sets beside the seconds
+   she held or counted (R4). */
+export function workPlanSecs(ex) {
+  let t = 0;
+  if (ex.byReps) {
+    const p = exPrescription(ex);
+    t += p.totalReps * repSeconds(p, settings.secondsPerRep || 3)
+       + segmentGapsSecs(ex, p)
+       + (p.keepGoingSeconds || 0)
+       + Math.max(0, (p.segments || 1) - 1) * BREAK_STEP_SECS;
+  } else {
+    t += exWork(ex) + (ex.eachSide ? SIDE_SWITCH_BUFFER + BREAK_STEP_SECS : 0)
+       + (ex.timedSets > 1 ? (ex.timedSets - 1) * ((ex.setRest || SIDE_SWITCH_BUFFER) + BREAK_STEP_SECS) : 0);
+  }
+  return t;
+}
+
+/* THE PLAN OF EACH STEP (R4, 13 Dec 2026): what the estimate gives every move
+   a sitting runs, in step order — the move's own seconds plus the rest BEFORE
+   it, because a move's real time runs from the end of the move before it to
+   its own finish. The same rests as estimateSessionSecs; their sum is the
+   estimate (unrounded). The first step's lead-in to the first block is not
+   in here: see FIRST_STEP_LEAD_SECS. */
+export function stepPlanSecs(circuits) {
+  const out = [];
+  const exRest = configuredExerciseRest();
+  const roundRest = configuredRoundRest();
+  let pending = 0;
+  (circuits || []).forEach((c, ci) => {
+    const anyChange = c.exercises.some(e => Number.isFinite(e.change));
+    for (let r = 1; r <= c.rounds; r++) {
+      let lastChange = null;
+      c.exercises.forEach(station => {
+        const ex = exAtRound(station, roundNumber(c, r));
+        if (!ex) return;
+        out.push(pending + moveCoreSecs(ex));
+        const gap = Number.isFinite(ex.change) ? ex.change : exRest;
+        pending = gap; lastChange = gap;
+      });
+      if (lastChange != null) pending -= lastChange;
+      if (r < c.rounds) pending += lastChange != null && anyChange ? lastChange : roundRest;
+    }
+    if (ci < circuits.length - 1) pending += configuredSectionRest();
+  });
+  return out;
+}
+/* The five seconds to the first block — the part of SESSION_START_SECS that
+   comes after the sitting's start (startElapsed, after the greeting) and
+   before the first move ends. */
+export const FIRST_STEP_LEAD_SECS = 5;
+
 /* Estimated session length in seconds (rep-based ≈ secondsPerRep × reps). */
 export function estimateSessionSecs(circuits) {
   let total = 0;
@@ -622,24 +680,10 @@ export function estimateSessionSecs(circuits) {
         const gap = Number.isFinite(ex.change) ? ex.change : exRest;
         restAfter += gap; lastChange = gap;
         // Every setup move is preceded by some break, and the runner lengthens
-        // that break by exactly this much — see setupSecs.
-        total += setupSecs(ex);
-        // The "Get on the bar" before the first rep or the work clock.
-        total += leadInSecs(ex);
-        total += MOVE_STEP_SECS;
-        if (ex.byReps) {
-          // Straight from the prescription: every rep of every segment, plus a
-          // reset between segments. The old guess re-derived reps from the
-          // display string with the same regex that never matched.
-          const p = exPrescription(ex);
-          total += p.totalReps * repSeconds(p, settings.secondsPerRep || 3)
-                 + segmentGapsSecs(ex, p)
-                 + (p.keepGoingSeconds || 0)
-                 + Math.max(0, (p.segments || 1) - 1) * BREAK_STEP_SECS;
-        } else {
-          total += exWork(ex) + (ex.eachSide ? SIDE_SWITCH_BUFFER + BREAK_STEP_SECS : 0)
-                 + (ex.timedSets > 1 ? (ex.timedSets - 1) * ((ex.setRest || SIDE_SWITCH_BUFFER) + BREAK_STEP_SECS) : 0);
-        }
+        // that break by exactly this much — see setupSecs. Then the "Get on the
+        // bar" lead-in, the step between clocks and the work itself: reps
+        // straight from the prescription, or the clock. See moveCoreSecs.
+        total += moveCoreSecs(ex);
       });
       // Rest between moves: the gap after every move but the last of the round.
       total += Math.max(0, restAfter - (lastChange == null ? 0 : lastChange));
@@ -1087,6 +1131,9 @@ function startElapsed() {
   sess.activeMs = 0; sess.pausedMs = 0; sess.exMs = 0;
   sess.clockAt = Date.now();
   sess.sittingStartedAt = Date.now();
+  /* When this sitting began (R4, 13 Dec 2026): after the greeting, which
+     runs as long as she lets it; the first move's real time starts here. */
+  sess.startedAt = Date.now();
   if (elapsedInterval) clearInterval(elapsedInterval);
   let ticks = 0;
   elapsedInterval = setInterval(() => {
@@ -1821,7 +1868,9 @@ async function tightLoop(ex) {
       await speakAndWait("Good job. Still tight — tell a grown-up, we will note it.");
       return sess.abort ? "abort" : "done";
     }
+    const extraFrom = Date.now();
     const r = await runExtraRound(ex);
+    sess.tightExtraMs = (sess.tightExtraMs || 0) + (Date.now() - extraFrom);
     if (r === "abort" || r === "back") return r;
     if (r === "skip") return "done";
     rec.extra += 1;
@@ -2597,6 +2646,7 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
     ? prog.dayIso
     : edmontonISO(new Date());
   sess.circuits = plan.circuits;
+  sess.startedAt = null;   // stamped by startElapsed, after the greeting (R4)
   /* NOTHING LEFT TO RUN. This return happens BEFORE THE FIRST AWAIT, and
      js/main.js relies on that: it reads `sess.running` straight after calling
      this and steps back to Today rather than leaving a dead session screen up.
@@ -2725,6 +2775,10 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
   const steps = buildSteps(circuits);
   sess.steps = steps;
   sess.totalSteps = steps.length;
+  // What the estimate gives each step (R4): saved on its row as `planSecs`.
+  // Kept on each step, so a tier drop that splices steps keeps them in line.
+  sess.stepPlan = stepPlanSecs(circuits);
+  steps.forEach((st, k) => { st.planSecs = sess.stepPlan[k] || 0; });
 
   for (let s = 0; s < steps.length; s++) {
     const st = steps[s];
@@ -2894,6 +2948,10 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
     // the end of the loop — so tapping Done instantly on everything still
     // produced a fully completed session.
     const row = recordExercise(ex, circuit, ci, ei, absRound, wasSkipped);
+    /* R4 (13 Dec 2026): the move's planned seconds, rest before it included,
+       so a report can set its real time beside its plan. */
+    row.planSecs = Math.round((Number(st.planSecs) || 0) + (s === 0 ? FIRST_STEP_LEAD_SECS : 0));
+    row.planWorkSecs = Math.round(workPlanSecs(ex));
     // Banked NOW, not when the block ends — an interrupted session must keep
     // every move it actually finished. See bankMove. A redo after "◀ Back"
     // replaces the step's row but never a done one with a worse one.
@@ -2914,7 +2972,12 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
        and the day's completion are unchanged. See tightLoop. */
     // Not after an open-ended part (Sunday rope): "one more round" of it is not care.
     if (isCareSession() && !sess.morning && row.status !== "skipped" && !ex.station && !ex.openEnded) {
+      sess.tightExtraMs = 0;
       const tl = await tightLoop(ex);
+      /* R4: the move ends when its still-tight part ends, and the seconds of
+         its extra rounds are its own ("Extra rounds" in the report). */
+      held.endAt = Date.now();
+      held.extraSecs = Math.round((sess.tightExtraMs || 0) / 1000);
       if (tl === "abort" || sess.abort) return finalize(false);
       if (tl === "back" || wentBack()) { back(); continue; }
     }
@@ -3293,6 +3356,11 @@ export function finalize(completed) {
     workoutInstanceId: sess.workoutInstanceId || null,
     isoDate: new Date().toISOString(),
     dayIso: sess.dayIso || null,       // the day the workout STARTED — its XP budget
+    // When this sitting began (R4): the first move's real time starts here.
+    startedAt: sess.startedAt ? new Date(sess.startedAt).toISOString() : null,
+    // R4: the end on the same clock as the start and the rows' `at`, so the
+    // per-move times add up to start → end.
+    endedAt: sess.startedAt ? new Date(Date.now()).toISOString() : null,
     durationSecs: elapsedSecs,
     session: "morning",
     planVersion: "2026.2",
