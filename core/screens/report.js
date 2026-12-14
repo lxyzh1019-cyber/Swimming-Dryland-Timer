@@ -51,7 +51,7 @@ function sittingFold(s) {
     <details data-report-sitting="1"${s.open ? " open" : ""} style="margin:0 0 8px;">
       <summary style="min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;background:var(--surface-2,#f3f6f9);border:1.5px solid var(--hairline,#dde3ea);border-radius:var(--radius-md,12px);cursor:pointer;font-weight:900;font-size:15px;color:var(--ink,#1d2730);">
         <span>${esc(line)}</span>
-        <span aria-hidden="true" style="font-size:13px;font-weight:800;color:var(--ink-soft,#4a5560);">${s.rows.length} moves ▾</span>
+        <span aria-hidden="true" style="font-size:13px;font-weight:800;color:var(--ink-soft,#4a5560);">▾</span>
       </summary>
       <div style="margin-top:6px;">${table({ key: "sitting", head: ["Move", "Plan", "Real", "Why"], rows: s.rows })}</div>
     </details>`;

@@ -379,10 +379,12 @@ for (const [k, t] of tal) {
   ok(stationRows.length > 0 && stationRows.every(p => m.rows.some(r => r[0] === p.row.name + " (" + stLabel(p.row.station) + ", step " + p.row.step + ")")),
      "every station row reads <move> (<station>, step n)" + show);
   // The step-1 examples of the plan, where this day runs them.
+  let examples = 0;
   [["front", 1], ["sideplank", 1], ["twist", 1], ["hip", 1], ["back", 1]].forEach(([k, n]) => {
     const want = STEPS[k].levels[n - 1].name + " (" + CORE[k] + ", step " + n + ")";
-    if (stationRows.some(p => p.row.station === k && p.row.step === n && p.main)) ok(mainRow(R, want), "the row " + want);
+    if (stationRows.some(p => p.row.station === k && p.row.step === n && p.main)) { ok(mainRow(R, want), "the row " + want); examples++; }
   });
+  ok(examples >= 4, "at least four of the five core stations ran at step 1 and were checked (" + examples + ")");
   // The file she sends and the Grown-up Zone draw these labels, escaped.
   const file = repScreen.reportFile(R), zone = repScreen.reportTables(R, { grownup: true });
   m.rows.forEach(r => ok(file.includes(util.escapeHtml(r[0])) && zone.includes(util.escapeHtml(r[0])), "the file and the Grown-up Zone show " + r[0]));
@@ -464,6 +466,36 @@ R.sections.forEach(x => {
   counted.forEach(e => ok(rowOf(one, "stretch", e.name)[3] === e.prescription.totalReps + " of " + e.prescription.totalReps + " reps",
     e.name + ": every rep counted reads x of x reps: " + rowOf(one, "stretch", e.name)[3]));
   ok(counted.some(e => rowOf(one, "stretch", e.name)[3] === "8 of 8 reps"), "the band move reads 8 of 8 reps");
+}
+
+/* ---- F1: a warm-up at step 2 runs round 1 one step lower — two rows, each
+   under the move she did. Built from the app's own circuits after the step is
+   set, so the names are the runner's. ---- */
+{
+  localStorage.clear(); store.migrate();
+  const wk = engine.assembleCircuits("monday", "green").find(c => c.block === "warmup").exercises.find(e => e.station).station;
+  store.setStationStep(wk, 2);
+  training("monday", "2026-10-19", "green", {});
+  const t = rep.weekReport("2026-10-21"), lv = STEPS[wk].levels, mv = sec(t, "moves").rows.map(r => r[0]);
+  const lo = lv[0].name + " (" + STEPS[wk].label + ", step 1)", hi = lv[1].name + " (" + STEPS[wk].label + ", step 2)";
+  ok(warmRow(t, lo) && warmRow(t, hi) && warmRow(t, lo).cells[1] === "1" && warmRow(t, hi).cells[1] === "1",
+     "a warm-up at step 2: round 1 on the step-1 move, round 2 on the step-2 move: " + mv.join(" / "));
+  ok(mv.indexOf(lo) + 1 === mv.indexOf(hi), "the two warm-up rows sit together, the lower step first");
+  store.setStationStep(wk, 1);
+}
+
+/* ---- F2: a week with older timed rows and new counted rows of one stretch
+   move reads the counted rows, in reps ---- */
+{
+  localStorage.clear(); store.migrate();
+  const band = engine.morningCircuits().flatMap(c => c.exercises).find(e => e.byReps);
+  morning("2026-10-26", true);
+  morning("2026-10-27", true);
+  const h = store.loadSessions(), old = h.find(x => x.dayIso === "2026-10-26");
+  old.ledger.filter(r => r.name === band.name).forEach(r => { r.driver = "time"; r.plannedSecs = 30; r.actualSecs = 30; r.repsPlanned = 0; r.repsCounted = 0; });
+  store.writeStorage(sport.STORAGE_KEYS.sessions, h);
+  const n = band.prescription.totalReps, cell = rowOf(rep.weekReport("2026-10-28"), "stretch", band.name);
+  ok(cell[1] === "2" && cell[2] === "4 of 4" && cell[3] === n + " of " + n + " reps", "old timed rows and new counted rows: 2 days, 4 full, read in reps: " + cell.join(" | "));
 }
 
 /* ---- the unnamed not-reached total ---- */

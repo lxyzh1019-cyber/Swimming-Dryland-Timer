@@ -33,7 +33,7 @@ import { settings, loadSessions, morningPays, loadSplitCheck, loadStationSteps, 
 import { dayRecords, workoutDate, mergeLedgerRows } from "../outcome.js";
 import { edmontonISO, todayISODate, reportWeek } from "../util.js";
 
-export const CORE_STATION_LABEL = { front: "Front", sideplank: "Side", twist: "Twist", hip: "Hip", back: "Back" };
+const CORE_STATION_LABEL = { front: "Front", sideplank: "Side", twist: "Twist", hip: "Hip", back: "Back" };
 const CORE_STATION_ORDER = Object.keys(CORE_STATION_LABEL);
 const REPORT_DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEK_DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -278,7 +278,14 @@ export function weekReport(todayIso = todayISODate()) {
        other move can change from round to round, so it is counted apart. */
     const main = rows.filter(x => x.block === "main");
     const known = new Map();
-    main.filter(x => x.station).forEach(x => { const k = stationKey(x), ei = Number(x.ei) || 0; if (!known.has(k) || ei < known.get(k).ei) known.set(k, { ei, row: x }); });
+    /* The row a miss is added to is the station's move of the LATEST round
+       she ran that day (the step it then had), so a step raised between two
+       sittings puts the missed round on the step she was on. */
+    main.filter(x => x.station).forEach(x => {
+      const k = stationKey(x), ei = Number(x.ei) || 0, rd = Number(x.round) || 0, was = known.get(k);
+      if (!was) known.set(k, { ei, rd, row: x });
+      else { if (ei < was.ei) was.ei = ei; if (rd > was.rd) { was.rd = rd; was.row = x; } }
+    });
     Object.entries(r.expectedByRound || {}).forEach(([round, n]) => {
       const inRound = main.filter(x => String(x.round) === String(round));
       let missing = Math.max(0, (Number(n) || 0) - inRound.length);

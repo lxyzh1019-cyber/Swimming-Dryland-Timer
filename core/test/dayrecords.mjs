@@ -721,6 +721,15 @@ for (const c of CARE) {
     same(fv.finishTitle, "Morning stretch", "stretch finish: the title is Morning stretch");
     ok(line.startsWith("Morning stretch · ") && / stretches/.test(line) && !line.includes(data.DAYS[DAY].title),
        "stretch finish: the line reads Morning stretch · min · x of n stretches, not the day title: " + line);
+    // Training and Sunday keep the day's own title.
+    await drive({ dayKey: DAY, light: "red" }, honest);
+    const tv = finishVm(), tline = (sscreen.sessionScreen(tv).match(/data-finish-summary="1">([^<]*)</) || [])[1] || "";
+    ok(tv.finishTitle === data.DAYS[DAY].title && tline.startsWith(data.DAYS[DAY].title + " · "), "training finish: the line still starts with the day title: " + tline);
+    await drive({ dayKey: "sunday", light: "recovery" }, honest);
+    const sv = finishVm(), sline = (sscreen.sessionScreen(sv).match(/data-finish-summary="1">([^<]*)</) || [])[1] || "";
+    ok(sv.finishTitle === data.DAYS.sunday.title && sline.startsWith(data.DAYS.sunday.title), "Sunday finish: the line still starts with Sunday's title: " + sline);
+    fresh();
+    await drive({ dayKey: DAY, mode: "morning" }, honest);
   }
   /* Item S (13 Dec 2026): the warm-up runs in round 1 only, so a row per
      move per round it runs in — 9 + 8 = 17, not 18. */
