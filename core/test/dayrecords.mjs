@@ -852,6 +852,11 @@ for (const c of CARE) {
   same(after.dayView.ctaLabel, "Do it again", "Do it again stays on Sunday");
   const h2 = tscreen.todayWide(after);
   ok((h2.match(/data-move-review=/g) || []).length === menu.length && /data-move-tight="1"/.test(h2), "after: the screen draws every review row and the still-tight line");
+  // Browser check (14 Dec): on a phone the Sunday list sat under a "See the 1 block" fold; a Mon–Sat today has none.
+  const nv = tvm.buildTodayVM({ selectedDay: "sunday", expanded: { recovery: true }, isWide: false });
+  const hn = tscreen.todayNarrow(nv);
+  ok(!/data-action="toggleBlocks"/.test(hn) && (hn.match(/data-move-review=/g) || []).length === menu.length,
+     "phone, Sunday today: the list is open with no fold, every review row drawn");
   clock.restore();
   fresh();
 }

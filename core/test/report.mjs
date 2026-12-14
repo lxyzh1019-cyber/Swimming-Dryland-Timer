@@ -379,6 +379,10 @@ R.sections.forEach(x => {
 {
   const html = repScreen.reportTables(R, { grownup: true });
   ok(!/white-space:\s*pre/.test(html), "no text lined up with spaces anywhere: real tables only");
+  // Browser check (14 Dec): a long cell kept on one line made the days table wider than a phone.
+  const tds = [...html.matchAll(/<td style="([^"]*)">([^<]*)/g)];
+  ok(tds.length > 20 && tds.filter(m => /white-space:nowrap/.test(m[1])).every(m => m[2].length <= 12 + 6),
+     "only short cells stay on one line; longer ones wrap");
   ok((html.match(/<table/g) || []).length >= R.sections.filter(x => x.rows.length).length, "every section with rows is a <table>");
   const file = repScreen.reportFile(R);
   ok(file.startsWith("<!DOCTYPE html>") && !/<script/i.test(file) && !/<img/i.test(file) && !/src=|href=/.test(file),

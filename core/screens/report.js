@@ -13,13 +13,13 @@
    ============================================================ */
 import { escapeHtml as esc, kidButton } from "../util.js";
 
-const CELL = "padding:7px 8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--hairline,#dde3ea);overflow-wrap:anywhere;";
+const CELL = "padding:7px 8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--hairline,#dde3ea);overflow-wrap:break-word;";
 
 function table(sec) {
   const hasHead = (sec.head || []).some(Boolean);
   const notes = sec.notes || [];
   const body = (sec.rows || []).map((row, i) => `
-        <tr>${row.map((c, j) => `<td style="${CELL}${j ? "white-space:nowrap;" : "font-weight:800;"}">${esc(c)}${j === 0 && notes[i] ? `<div style="font-size:13px;font-weight:700;color:var(--ink-soft,#4a5560);margin-top:2px;">${esc(notes[i])}</div>` : ""}</td>`).join("")}</tr>`).join("");
+        <tr>${row.map((c, j) => `<td style="${CELL}${j ? (String(c).length <= 12 ? "white-space:nowrap;" : "") : "font-weight:800;"}">${esc(c)}${j === 0 && notes[i] ? `<div style="font-size:13px;font-weight:700;color:var(--ink-soft,#4a5560);margin-top:2px;">${esc(notes[i])}</div>` : ""}</td>`).join("")}</tr>`).join("");
   const foot = sec.foot ? `<tr>${sec.foot.map(c => `<td style="${CELL}font-weight:900;border-bottom:none;">${esc(c)}</td>`).join("")}</tr>` : "";
   return `
       <table data-report-table="${esc(sec.key || "")}" style="width:100%;border-collapse:collapse;font-size:14px;line-height:1.35;color:var(--ink,#1d2730);table-layout:auto;">
@@ -37,6 +37,9 @@ function section(sec) {
       ${(sec.extra || []).map(t => `<div style="font-size:13px;font-weight:800;color:var(--ink-soft,#4a5560);margin-top:6px;">${esc(t)}</div>`).join("")}
     </section>`;
 }
+
+/* A short cell (a number, "3 of 4", "23 → 29") keeps to one line; a longer
+   one wraps, so no table is wider than a phone. */
 
 /* The report's tables. `grownup` adds the per-sitting tables and the repeat
    list (R4); her screen and the file show the week's tables only. */

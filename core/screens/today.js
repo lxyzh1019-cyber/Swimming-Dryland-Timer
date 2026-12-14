@@ -197,8 +197,11 @@ function dayPane(vm, wide) {
      screen. Open/closed lives in main.js (toggleBlocks, ungated, not saved):
      every block tap repaints the screen, and a native <details> would snap
      shut each time. iPad keeps the list open, with no fold. */
-  const blocksOpen = wide || !!vm.blocksOpen;
-  const blocksFold = dv.showBlocksList && !wide && !(dv.parts && dv.showBlocksList && !dv.careList) ? `
+  /* A care day on today (Sunday, a Recovery-light day; R1, 13 Dec 2026) shows
+     its list open with no fold, the same as a Mon–Sat today. */
+  const careToday = !!dv.careList && vm.selectedKey === vm.todayKey;
+  const blocksOpen = wide || !!vm.blocksOpen || careToday;
+  const blocksFold = dv.showBlocksList && !wide && !careToday && !(dv.parts && dv.showBlocksList && !dv.careList) ? `
     <button type="button" data-action="toggleBlocks" aria-expanded="${blocksOpen ? "true" : "false"}" style="width:100%;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;margin-bottom:${blocksOpen ? 10 : 16}px;background:var(--hero-chip,rgba(255,255,255,0.24));border:none;border-radius:var(--radius-md);cursor:pointer;color:var(--hero-text,#fff);font-family:inherit;font-weight:900;font-size:16px;text-align:left;">
       <span>${blocksOpen ? "Hide the blocks" : "See the " + plural(vm.blocks.length, "block")}</span><span aria-hidden="true" style="font-size:18px;">${blocksOpen ? "▴" : "▾"}</span>
     </button>` : "";
