@@ -658,9 +658,10 @@ export function stepPlanSecs(circuits) {
   });
   return out;
 }
-/* The greeting's beat and the five seconds to the first block — the part of
-   SESSION_START_SECS that comes before the first move ends. */
-export const FIRST_STEP_LEAD_SECS = 6.5;
+/* The five seconds to the first block — the part of SESSION_START_SECS that
+   comes after the sitting's start (startElapsed, after the greeting) and
+   before the first move ends. */
+export const FIRST_STEP_LEAD_SECS = 5;
 
 /* Estimated session length in seconds (rep-based ≈ secondsPerRep × reps). */
 export function estimateSessionSecs(circuits) {
@@ -1130,6 +1131,9 @@ function startElapsed() {
   sess.activeMs = 0; sess.pausedMs = 0; sess.exMs = 0;
   sess.clockAt = Date.now();
   sess.sittingStartedAt = Date.now();
+  /* When this sitting began (R4, 13 Dec 2026): after the greeting, which
+     runs as long as she lets it; the first move's real time starts here. */
+  sess.startedAt = Date.now();
   if (elapsedInterval) clearInterval(elapsedInterval);
   let ticks = 0;
   elapsedInterval = setInterval(() => {
@@ -2642,9 +2646,7 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
     ? prog.dayIso
     : edmontonISO(new Date());
   sess.circuits = plan.circuits;
-  /* When this sitting began (R4, 13 Dec 2026): the first move's real time
-     runs from here to its finish. */
-  sess.startedAt = Date.now();
+  sess.startedAt = null;   // stamped by startElapsed, after the greeting (R4)
   /* NOTHING LEFT TO RUN. This return happens BEFORE THE FIRST AWAIT, and
      js/main.js relies on that: it reads `sess.running` straight after calling
      this and steps back to Today rather than leaving a dead session screen up.
@@ -2774,7 +2776,9 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
   sess.steps = steps;
   sess.totalSteps = steps.length;
   // What the estimate gives each step (R4): saved on its row as `planSecs`.
+  // Kept on each step, so a tier drop that splices steps keeps them in line.
   sess.stepPlan = stepPlanSecs(circuits);
+  steps.forEach((st, k) => { st.planSecs = sess.stepPlan[k] || 0; });
 
   for (let s = 0; s < steps.length; s++) {
     const st = steps[s];
@@ -2946,7 +2950,7 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
     const row = recordExercise(ex, circuit, ci, ei, absRound, wasSkipped);
     /* R4 (13 Dec 2026): the move's planned seconds, rest before it included,
        so a report can set its real time beside its plan. */
-    row.planSecs = Math.round((Number(sess.stepPlan && sess.stepPlan[s]) || 0) + (s === 0 ? FIRST_STEP_LEAD_SECS : 0));
+    row.planSecs = Math.round((Number(st.planSecs) || 0) + (s === 0 ? FIRST_STEP_LEAD_SECS : 0));
     row.planWorkSecs = Math.round(workPlanSecs(ex));
     // Banked NOW, not when the block ends — an interrupted session must keep
     // every move it actually finished. See bankMove. A redo after "◀ Back"

@@ -267,8 +267,16 @@ function restoreView(focus, scroll) {
 export function render() {
   const focus = captureFocus();
   const scroll = captureScroll();
+  // "My week" (R2) keeps her place through a redraw (a note, a rotation, a
+  // banner): its note and Send sit at the bottom, where she tapped.
+  const mw = typeof root.querySelector === "function" ? root.querySelector("[data-my-week-scroll]") : null;
+  const mwTop = mw ? mw.scrollTop : 0;
   paint();
   restoreView(focus, scroll);
+  if (mwTop && state.myWeek) {
+    const el = root.querySelector("[data-my-week-scroll]");
+    if (el) el.scrollTop = mwTop;
+  }
 }
 
 function paint() {
@@ -729,6 +737,8 @@ Object.assign(RAW, {
     if (b && typeof b.removeAttribute === "function" && b.style) {
       b.disabled = false; b.removeAttribute("disabled"); b.removeAttribute("aria-disabled");
       b.style.opacity = ""; b.style.cursor = "";
+      const hint = root.querySelector("[data-my-week-hint]");
+      if (hint) hint.textContent = "All read — send it to a grown-up.";
     } else render();
   },
   /* Send: the share sheet with the week as one HTML file and the 5-line

@@ -68,7 +68,8 @@ const signed = secs => (secs >= 0 ? "+" : "−") + clock(Math.abs(secs));
      Extra  the still-tight extra rounds (`extraSecs`, saved since 13 Dec 2026)
      Gaps   the rest: rests, prompts, waiting to tap Done, pauses.
    The plan is the estimate's seconds for the move with the rest before it
-   (`planSecs`), or, on an older row, its clock alone. */
+   (`planSecs`). An older row has none: its clock alone would leave out the
+   rest before it and read every move as over, so it gets no plan. */
 export function moveTimes(session) {
   const s = session || {};
   const rows = (s.ledger || []).filter(r => r && r.name && ms(r.at) != null)
@@ -80,8 +81,8 @@ export function moveTimes(session) {
     prev = end;
     const hold = Math.max(0, Number(r.actualSecs) || 0);
     const extra = Math.max(0, Number(r.extraSecs) || 0);
-    const plan = Number(r.planSecs) > 0 ? Number(r.planSecs) : Number(r.plannedSecs) > 0 ? Number(r.plannedSecs) : null;
-    const planWork = Number(r.planWorkSecs) > 0 ? Number(r.planWorkSecs) : Number(r.plannedSecs) > 0 ? Number(r.plannedSecs) : null;
+    const plan = Number(r.planSecs) > 0 ? Number(r.planSecs) : null;
+    const planWork = Number(r.planWorkSecs) > 0 ? Number(r.planWorkSecs) : null;
     const gap = real == null ? null : Math.max(0, real - hold - extra);
     const over = real != null && plan != null ? real - plan : null;
     /* The main reason a move ran over: the part furthest past its own plan. */
@@ -112,12 +113,21 @@ export function sittingRealSecs(session) {
   return (Number(s.durationSecs) || 0) + (Number(s.pausedSecs) || 0);
 }
 
-/* The 3 moves of a set of move times furthest over their plan, with the
-   reason that cost the most. `times` are moveTimes rows (any sittings). */
+/* A sitting's own plan: the sum of its moves' plans (the part of the day she
+   ran, not the whole day), or null on an older sitting with none saved. */
+export function sittingPlanSecs(session) {
+  const rows = ((session || {}).ledger || []).filter(r => r && r.name);
+  if (!rows.length || !rows.every(r => Number(r.planSecs) > 0)) return null;
+  return rows.reduce((a, r) => a + Number(r.planSecs), 0);
+}
+
+/* The moves of a set of move times furthest over their plan (each time at
+   least OVER_SECS over), with the reason that cost the most. `times` are
+   moveTimes rows (any sittings). */
 function topOver(times, n = 3) {
   const by = new Map();
   times.forEach(t => {
-    if (t.over == null || t.over <= 0) return;
+    if (t.over == null || t.over < OVER_SECS) return;
     const g = by.get(t.name) || { name: t.name, over: 0, times: 0, why: new Map() };
     g.over += t.over; g.times++;
     g.why.set(t.why, (g.why.get(t.why) || 0) + t.over);
@@ -133,7 +143,7 @@ export function sittingSummary(session) {
   if (!session || !Array.isArray(session.ledger) || !session.ledger.length) return null;
   const rows = session.ledger.filter(r => r && r.name);
   const times = moveTimes(session);
-  const planSecs = Number(session.plannedSecs) || 0;
+  const planSecs = sittingPlanSecs(session);
   return {
     planMin: planSecs ? mins(planSecs) : null,
     realMin: mins(sittingRealSecs(session)),
@@ -185,7 +195,9 @@ export function weekReport(todayIso = todayISODate()) {
         sittings.length ? (planSecs ? mins(planSecs) + " → " + mins(realSecs) : "? → " + mins(realSecs)) : "—"]
     };
   }).filter(d => d.iso <= to);
-  const sessionDays = new Set(records.filter(r => r.care ? r.performances.performed > 0 : true).map(r => r.date)).size;
+  // A day counts when something was done (a pain stop before the first move is not a session).
+  const did = r => !r.performances || Number(r.performances.performed) > 0;
+  const sessionDays = new Set(records.filter(did).map(r => r.date)).size;
   const weekPlan = dayRows.reduce((a, d) => a + d.planSecs, 0);
   const weekReal = dayRows.reduce((a, d) => a + d.realSecs, 0);
 
@@ -291,11 +303,12 @@ export function weekReport(todayIso = todayISODate()) {
       if (Number(t.asked) > 0) g.stillTight = !!t.stillTight;
       tight[n] = g;
     }));
+    const counted = new Set();   // a move's answers count once a record, however many rows it has
     (r.rows || []).filter(x => x && x.name).forEach(x => {
       const g = care.get(x.name) || { name: x.name, done: 0, rows: 0, tight: 0, asked: 0, extra: 0 };
       g.rows++; if (x.status === "done") g.done++;
       const t = tight[x.name];
-      if (t && t.asked) { g.asked++; if (t.stillTight) g.tight++; g.extra += t.extra; }
+      if (t && t.asked && !counted.has(x.name)) { counted.add(x.name); g.asked++; if (t.stillTight) g.tight++; g.extra += t.extra; }
       care.set(x.name, g);
     });
   });
@@ -319,9 +332,9 @@ export function weekReport(todayIso = todayISODate()) {
   const KIND = { morning: "Stretch", spa: "Recovery", recovery: "Recovery", main: "Training" };
   const sittingTables = sittingTimes.filter(x => x.times.length).map(({ s, times }) => ({
     title: reportDow(workoutDate([s])) + " · " + (KIND[s.sessionType] || "Training"),
-    planMin: Number(s.plannedSecs) ? mins(Number(s.plannedSecs)) : null, realMin: mins(sittingRealSecs(s)),
+    planMin: sittingPlanSecs(s) ? mins(sittingPlanSecs(s)) : null, realMin: mins(sittingRealSecs(s)),
     rows: times.map(t => [t.name + (t.round > 1 ? " · R" + t.round : ""), t.plan != null ? clock(t.plan) : "—",
-      t.real != null ? clock(t.real) : "—", t.real == null ? "start not saved"
+      t.real != null ? clock(t.real) : "—", t.real == null ? "start not saved" : t.plan == null ? "no plan saved"
         : t.over != null && t.over >= OVER_SECS ? t.why + " " + signed(t.over)
         : t.status === "partial" ? "short" : t.status === "skipped" ? "skipped" : "on plan"])
   }));

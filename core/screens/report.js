@@ -77,7 +77,7 @@ export function myWeekScreen(vm) {
         ${reportTables(m)}
         <div data-my-week-end="1" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:6px;">
           ${vm.sent ? `<div role="status" style="font-size:15px;font-weight:900;color:var(--mint-ink);">📬 Sent ✓</div>`
-            : `<div style="font-size:13px;font-weight:800;color:var(--ink-soft);text-align:center;">${sendOn ? "All read — send it to a grown-up." : "Scroll to the bottom to send."}</div>`}
+            : `<div data-my-week-hint="1" style="font-size:13px;font-weight:800;color:var(--ink-soft);text-align:center;">${sendOn ? "All read — send it to a grown-up." : "Scroll to the bottom to send."}</div>`}
           ${vm.note ? `<div role="status" style="font-size:13px;font-weight:800;color:var(--ink-soft);text-align:center;">${esc(vm.note)}</div>` : ""}
           ${vm.sent ? "" : `<button type="button" data-action="sendMyWeek" ${sendOn ? "" : "disabled aria-disabled=\"true\""} style="${kidButton("primary")}padding:0 22px;${sendOn ? "" : "opacity:0.45;cursor:not-allowed;"}">📬 Send to a grown-up</button>`}
         </div>

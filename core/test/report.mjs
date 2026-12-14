@@ -464,6 +464,24 @@ store.updateSettings({ athleteName: "Robin" });
   // An older sitting, saved before the start was kept: its table starts at the second move.
   const old = rep.moveTimes({ ...session, startedAt: undefined });
   ok(old[0].real === null && old.slice(1).every(t => t.real != null), "no saved start: the first move has no real time");
+  // Review fix: an older row has no plan of its own. Its clock alone would leave out the rest
+  // before it and read every move as over; it gets no plan, no over and no reason.
+  const noPlan = { ...session, ledger: session.ledger.map(({ planSecs, planWorkSecs, ...r }) => r) };
+  const np = rep.moveTimes(noPlan);
+  ok(np.every(t => t.plan === null && t.over === null && t.why === ""), "an older row: no plan, no over, no reason");
+  ok(rep.sittingSummary(noPlan).over.length === 0 && rep.sittingSummary(noPlan).planMin === null, "an older sitting: no plan minutes, nothing over");
+  ok(rep.sittingPlanSecs(session) === 182, "a sitting's plan is its own moves' plans (182 s), not the whole day's");
+  // Review fix: a move a few seconds over is on plan (OVER_SECS = 10).
+  const nearly = { ...session, ledger: session.ledger.map(r => r.name === "B" ? { ...r, planSecs: 75 } : r) };
+  ok(!rep.sittingSummary(nearly).over.some(o => o.name === "B"), "B 5 s over its plan is not listed over");
+}
+/* Review fix: a day whose only sitting did nothing (a pain stop before the first move) is not a session. */
+localStorage.clear(); store.migrate();
+{
+  training("thursday", "2026-09-17", "red", { pain: true, fate: () => "stop" });
+  const r = rep.weekReport("2026-09-18");
+  ok(r.sessionDays === 0 && r.summary[1] === "Sessions: 0 of 7 days" && r.summary[4] === "Pain stop: Thu",
+     "a pain stop before the first move: 0 sessions, the pain stop still named: " + r.summary.join(" / "));
 }
 /* Ran over or fell short more than once (the Grown-up Zone's weekly list). */
 {
