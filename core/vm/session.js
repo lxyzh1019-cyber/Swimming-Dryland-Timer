@@ -5,6 +5,7 @@
 
 import { sess, refTime, pausedByBackground, canGoBack, tightAreaWord, restLockedSecs } from "../engine.js";
 import { exAtRound } from "../plan.js";
+import { sittingSummary } from "./report.js";
 import { DAYS, CHEERS, INTENT_WORDS, MICRO_LOOP, BREATH_REHEARSAL, BLOCK_META, BLOCK_LABEL, SESSION_QUIZ,
          TRAINING_QS, REFLECT_WELL, REFLECT_NEXT, exWork, doseLines, videoSearchUrl, STEPS } from "../data.js";
 import { SKILL_BLOCK, COPY } from "../sport.js";
@@ -1009,14 +1010,18 @@ export function buildSessionVM(state) {
     quizFeedbackColor: quizCorrect ? "var(--mint-ink)" : "var(--coral)",
     stepAsk: stepAskView(state, explore, completionState),
     clockAsk: clockAskView(explore, completionState),
-    reportSend: reportSendView(state, explore)
+    reportSend: reportSendView(state, explore),
+    /* Plan vs real for the sitting just saved (R4, 13 Dec 2026). */
+    sittingSummary: !explore && !sess.explore && !sess.practice && sess.savedEntry && completionState !== "save-failed"
+      ? sittingSummary(sess.savedEntry) : null
   };
 }
 
 /* "📬 SEND THIS WEEK'S REPORT TO A GROWN-UP" on Sunday's recovery finish
    screen (round 16 PR 2, D1). Only after a saved Sunday recovery — never a
-   look-around, a training day or a failed save. Once she has sent this week's
-   report the button is gone; right after her tap it reads "Mail opened". */
+   look-around, a training day or a failed save. The button opens "My week"
+   (R2, 13 Dec 2026); once she has sent this week's report it is gone, and
+   right after her send it reads "Sent". */
 function reportSendView(state, explore) {
   if (explore || sess.explore || sess.practice || !sess.spa || !sess.savedEntry) return null;
   const week = reportWeek(todayISODate()).from;

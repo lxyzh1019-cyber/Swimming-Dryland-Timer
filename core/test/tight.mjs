@@ -65,6 +65,17 @@ let tightSecs = 0, looseSecs = 0;
   same(rec.ledger.length, MOVES, "extra rounds add no ledger row — 'N of N moves' unchanged");
   ok(rec.ledger.every(r => r.status === "done"), "every move still reads done");
   ok(tightSecs > looseSecs + 60, "the extra rounds really ran (" + looseSecs + "s → " + tightSecs + "s)");
+  // R4 (13 Dec 2026): the extra rounds' seconds are saved per move, and the
+  // per-move split (hold + extra rounds + gaps) still adds up to the sitting.
+  const asked = rec.ledger.filter(r => rec.tightness[r.name]);
+  ok(asked.length === ASKED && asked.every(r => r.extraSecs > 0 && r.endAt >= r.at), "every asked move saves its extra-round seconds and its end");
+  const REPORT = await import(new URL("../vm/report.js", import.meta.url).href);
+  const times = REPORT.moveTimes(rec);
+  const sum = times.reduce((a, t) => a + t.real, 0), real = REPORT.sittingRealSecs(rec);
+  ok(Math.abs(sum - real) <= 5, "the per-move times add up to the sitting within 5 s (" + Math.round(sum) + " of " + Math.round(real) + ")");
+  ok(times.filter(t => t.extra > 0).every(t => t.why === "Extra rounds" || t.over <= 0), "a move run over by its extra rounds says so");
+  const sum2 = REPORT.sittingSummary(rec);
+  ok(sum2.over.length === 3 && sum2.over.every(o => o.why === "Extra rounds"), "the finish summary's top 3 are over by Extra rounds: " + JSON.stringify(sum2.over));
 }
 
 // 4. A zone marked sore today: still tight, but no extra round on it.
@@ -197,9 +208,15 @@ let tightSecs = 0, looseSecs = 0;
   const rope = menu.filter(ex => ex.openEnded).map(ex => ex.name);
   ok(rope.every(n => !(last().tightness || {})[n]), "no still-tight card after an open-ended part (" + (rope.join(", ") || "none in this app") + ")");
 
+  /* Since item S (13 Dec 2026) no plan move is done in timed holds — the
+     splits are one 45 s hold a round. The engine still runs that shape, so a
+     test-only stretch move done in 3 holds stands in for the old split while
+     this block runs, and the real list is put back after it. */
+  const realSplit = data.MORNING[1];
+  data.MORNING[1] = data.X({ ...realSplit, block: "morning", driver: "time", work: 90, timedSets: 3, setRest: 10, dose: "3 × 30 s, 10 s rest" });
   const wk = engine.assembleRecoveryCircuit("wednesday")[0].exercises;
   const held = wk.find(ex => Number(ex.timedSets) > 1);
-  ok(!!held, "a weekday Recovery runs a stretch move done in timed holds");
+  ok(!!held, "a weekday Recovery runs a stretch move done in timed holds (test move)");
   let lastTight = null; const extraMax = []; let tappedRest = false, holdAfterTap = false;
   await runSession({ dayKey: "wednesday", light: "recovery", wipe: true, limitMs: 4 * 3600000 }, { onTick: (ms, s) => {
     if (s.phase === "repcheck") engine.answerRepCheck("all");
@@ -219,6 +236,7 @@ let tightSecs = 0, looseSecs = 0;
   ok(tappedRest && holdAfterTap, "Done in the rest between holds starts the next hold");
   const row = last().ledger.find(r => r.name === held.name);
   same(row && row.status, "done", "and the move still reads done");
+  data.MORNING[1] = realSplit;
 }
 
 console.log("✓ still-tight check passed (" + passed + " assertions)");

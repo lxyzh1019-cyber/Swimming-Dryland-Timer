@@ -25,16 +25,17 @@ import { gateUnlocked, GATE_REASON } from "../gate.js";
 import { passkeySupported, hasPasskey } from "../passkey.js";
 import { settings, loadSessions, loadEvents, loadQuiz, loadGate, GATE_WEEKS_REQUIRED, GATE_MOVE, GATE_LANDINGS_PER_WEEK, gateWeeksInARow, weekKeyFor, loadLadderRungs, loadTracker, getCurrentTrackerWeek, activeEngagement, activePrizePool, profileList, activeProfileId, quizBankStatus, quizPaidToday, quizXpToday, QXP_DAILY_CAP, QXP_TODAY, lastWalletTrim, loadJourney, levelFromXp,
          monthKeyOf, formVerdicts, latestFormVerdicts, loadReadinessLog } from "../store.js";
-import { morningPays, loadSplitCheck } from "../store.js";
+import { loadSplitCheck } from "../store.js";
 import { flState, forceMoves, currentMove, FILM_TIP, HOW_TO_READ, usageLine, sizeLabel, dateLabel } from "../video.js";
-import { dayRecords, workoutDate, mergeLedgerRows } from "../outcome.js";
+import { dayRecords, workoutDate } from "../outcome.js";
 import { estimateSessionSecs } from "../engine.js";
-import { edmontonWeekISODates, edmontonDayKey, edmontonISO, todayISODate, exercisePhotoUrl, PICKED_RING, reportWeek } from "../util.js";
+import { edmontonWeekISODates, edmontonDayKey, edmontonISO, todayISODate, exercisePhotoUrl, PICKED_RING } from "../util.js";
 import { effortSummary, EFFORT_CAVEAT } from "../effort.js";
 import { isTrainingRecord } from "./today.js";
 /* The week table on Analytics is the Progress table, fed by the rows the
    Progress view-model already builds (analyticsWeek) — one source, no copy. */
 import { buildProgressVM } from "./progress.js";
+import { weekReport } from "./report.js";
 
 const LIGHT_COLORS = { green: "var(--mint)", yellow: "var(--sun)", red: "var(--stop)", recovery: "var(--grape)" };
 
@@ -89,214 +90,6 @@ const roundShortSentence = (r) => {
 const ROUND_LINES_SHOWN = 10;
 
 const alertRow = (tone) => "display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;margin-top:8px;background:" + (tone === "stop" ? "color-mix(in srgb, var(--stop) 9%, #fff)" : "var(--sun-wash)") + ";";
-
-/* ============================================================
-   THE WEEKLY REPORT (round 16 PR 2: W1–W3, D1–D6).
-
-   Plain text for one Monday–Sunday week (see reportWeek in core/util.js),
-   built from SAVED records only — never from today's plan, never from the
-   live day-progress record, and never with planned seconds standing in for
-   seconds she held. Seven sections, in order; an empty one says so:
-     1. Morning stretches: x of 6 (Mon–Sat dates with a stretch that pays).
-     2. Sessions: one line per day record — light, rounds done of planned,
-        minutes; a care day (Sunday's recovery) by its moves.
-     3. Exercises: one line per station or move, done · partial · missed.
-        Missed = ⏭ rows + rows a started session expected (its saved
-        expectedByRound; for the warm-up, expectedWork less the main ask)
-        but never reached. Timed moves: best and average
-        actual seconds of the plan; counted moves: reps counted of planned.
-     4. Steps: the step log (D4).          5. Split check (D3).
-     6. Body Check and pain: non-green and stop checks (D5), pain stops.
-     7. Her answers: mood per day, "went well" and "next time" picks.
-   W3: at most REPORT_MAX_CHARS characters and REPORT_MAX_LINES lines. A week
-   that would run over shows the warm-up as one total line.
-   ============================================================ */
-export const REPORT_MAX_CHARS = 2000;
-export const REPORT_MAX_LINES = 50;
-const CORE_STATION_LABEL = { front: "Front", sideplank: "Side", twist: "Twist", hip: "Hip", back: "Back" };
-const CORE_STATION_ORDER = Object.keys(CORE_STATION_LABEL);
-const REPORT_DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const REPORT_SEV = { 2: "tired", 3: "not right", 4: "pain" };
-const STEP_KIND = { set: "set by a grown-up", asked: "she asked", approved: "approved", notyet: "not yet" };
-const stationLabel = key => CORE_STATION_LABEL[key] || (STEPS[key] && STEPS[key].label) || String(key || "");
-const reportDow = iso => REPORT_DOW[new Date(iso + "T12:00:00Z").getUTCDay()];
-const countPicks = list => {
-  const m = new Map();
-  list.forEach(v => m.set(v, (m.get(v) || 0) + 1));
-  return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => v + (n > 1 ? " ×" + n : "")).join(", ");
-};
-
-export function weeklyReport(todayIso = todayISODate()) {
-  const range = reportWeek(todayIso);
-  const from = range.from, to = todayIso < range.to ? todayIso : range.to;   // up to today
-  const inWeek = iso => !!iso && iso >= from && iso <= to;
-  const name = settings.athleteName || ATHLETE_DEFAULT;
-  const subject = "Weekly report — " + name + " — " + range.label;
-  const all = loadSessions().filter(s => s && !s.practice);
-  const week = all.filter(s => inWeek(workoutDate([s])))
-    .sort((a, b) => String(a.isoDate).localeCompare(String(b.isoDate)));
-
-  /* 1. Morning stretches, Mon–Sat. */
-  const stretchDays = new Set(week.filter(s => s.sessionType === "morning" && morningPays(s))
-    .map(s => workoutDate([s])).filter(d => reportDow(d) !== "Sun"));
-
-  /* 2. Sessions — the day records, from the saved rows alone. */
-  const records = dayRecords({ sessions: all, dayProgress: () => null }).filter(r => inWeek(r.date));
-  const sessionLines = records.map(r => r.care
-    ? reportDow(r.date) + ": recovery, " + r.performances.performed + " of " + r.performances.planned + " moves, " + r.minutes + " min"
-    : reportDow(r.date) + ": " + r.light + ", " + r.mainRoundsDone + " of " + r.roundsPlanned + " rounds, " + r.minutes + " min");
-
-  /* 3. Exercises — one group per station (or per move with no station). */
-  const groups = new Map();
-  let unnamed = 0, warmUnreached = 0;
-  const groupKey = row => (row.block === "main" ? "m|" : "w|") + (row.station ? "s|" + row.station : "n|" + row.name);
-  const groupFor = row => {
-    const k = groupKey(row);
-    if (!groups.has(k)) {
-      const warm = row.block !== "main";
-      const core = !warm && !!CORE_STATION_LABEL[row.station];
-      groups.set(k, { warm, core, rank: core ? CORE_STATION_ORDER.indexOf(row.station) : 99, seen: groups.size,
-        label: row.station ? stationLabel(row.station) : String(row.name),
-        done: 0, partial: 0, missed: 0, secs: [], planSecs: 0, counted: false, reps: 0, repsPlanned: 0, steps: new Set() });
-    }
-    return groups.get(k);
-  };
-  records.filter(r => !r.care).forEach(r => {
-    const rows = mergeLedgerRows((r.fragments || []).reduce((a, f) => a.concat(f.ledger || [], f.bankedRows || []), []))
-      .filter(x => x && x.name);
-    rows.forEach(row => {
-      const g = groupFor(row);
-      if (row.status === "done" || row.status === "partial") {
-        g[row.status]++;
-        if (row.station && Number(row.step) > 0) g.steps.add(Number(row.step));
-        if (row.driver === "reps" || Number(row.repsPlanned) > 0) {
-          g.counted = true; g.reps += Number(row.repsCounted) || 0; g.repsPlanned += Number(row.repsPlanned) || 0;
-        } else if (Number(row.plannedSecs) > 0) {
-          g.secs.push(Math.max(0, Number(row.actualSecs) || 0));
-          g.planSecs = Math.max(g.planSecs, Number(row.plannedSecs));
-        }
-      } else if (row.status === "skipped") g.missed++;
-    });
-    /* Rows the session expected and never reached: per main round, what the
-       saved expectedByRound asked for minus the rows the round holds. A
-       STATION is the same in every round (only its step and name move), so a
-       station the same day's other rounds show is named — the ones after the
-       last move she reached first. Any other move can change from round to
-       round (round variants), so the record cannot say which one she missed:
-       those are counted on their own line, never guessed. */
-    const main = rows.filter(x => x.block === "main");
-    const known = new Map();
-    main.filter(x => x.station).forEach(x => { const k = groupKey(x), ei = Number(x.ei) || 0; if (!known.has(k) || ei < known.get(k).ei) known.set(k, { ei, row: x }); });
-    Object.entries(r.expectedByRound || {}).forEach(([round, n]) => {
-      const inRound = main.filter(x => String(x.round) === String(round));
-      let missing = Math.max(0, (Number(n) || 0) - inRound.length);
-      if (!missing) return;
-      const present = new Set(inRound.map(groupKey));
-      const lastEi = inRound.reduce((m, x) => Math.max(m, Number(x.ei) || 0), -1);
-      const after = e => (e.ei > lastEi ? 0 : 1);
-      [...known.entries()].filter(([k]) => !present.has(k))
-        .sort((a, b) => after(a[1]) - after(b[1]) || a[1].ei - b[1].ei)
-        .slice(0, missing).forEach(([, v]) => { groupFor(v.row).missed++; missing--; });
-      unnamed += missing;
-    });
-    /* Warm-up moves she never reached: the day's saved ask (expectedWork, the
-       warm-up and main set together) minus what the main rounds asked for,
-       minus every warm-up row the day holds (⏭ rows are already counted). */
-    const mainAsk = Object.values(r.expectedByRound || {}).reduce((a, n) => a + (Number(n) || 0), 0);
-    if (Number.isFinite(r.expectedWork)) {
-      const warmRows = rows.filter(x => x.block !== "main").length;
-      warmUnreached += Math.max(0, r.expectedWork - mainAsk - warmRows);
-    }
-  });
-  const groupLine = g => {
-    let label = g.label;
-    if (g.core && g.steps.size) {
-      const st = [...g.steps].sort((a, b) => a - b);
-      label += st.length === 1 ? " (step " + st[0] + ")" : " (steps " + st[0] + "–" + st[st.length - 1] + ")";
-    }
-    let line = label + ": " + g.done + " · " + g.partial + " · " + g.missed;
-    if (g.counted && g.repsPlanned > 0) line += ", " + g.reps + " of " + g.repsPlanned + " reps";
-    else if (g.secs.length) line += ", best " + Math.round(Math.max(...g.secs)) + " s, avg "
-      + Math.round(g.secs.reduce((a, b) => a + b, 0) / g.secs.length) + " s of " + g.planSecs;
-    return line;
-  };
-  const ordered = [...groups.values()].sort((a, b) => (a.warm - b.warm) || (a.rank - b.rank) || (a.seen - b.seen));
-  const mainLines = ordered.filter(g => !g.warm).map(groupLine);
-  const warmGroups = ordered.filter(g => g.warm);
-  const warmLines = warmGroups.map(groupLine);
-  const warmTotal = (warmGroups.length || warmUnreached) ? ["Warm-up: " + ["done", "partial", "missed"]
-    .map(f => warmGroups.reduce((a, g) => a + g[f], 0) + (f === "missed" ? warmUnreached : 0)).join(" · ")] : [];
-  const warmUnreachedLine = warmUnreached ? ["Warm-up not reached: " + warmUnreached] : [];
-  const unnamedLine = unnamed ? ["Not reached, move not named: " + unnamed] : [];
-
-  /* 4. Steps — what moved, and what she asked for. */
-  const stepLines = (loadStationSteps().log || [])
-    .filter(e => e && inWeek(edmontonISO(e.at)))
-    .sort((a, b) => String(a.at).localeCompare(String(b.at)))
-    .map(e => reportDow(edmontonISO(e.at)) + ": " + stationLabel(e.key) + " " + e.from + " → " + e.to + ", " + (STEP_KIND[e.kind] || e.kind));
-
-  /* 5. Split check — the latest in the week, and the change since the one before it. */
-  const splits = loadSplitCheck().entries;
-  const li = splits.map(e => inWeek(e.iso)).lastIndexOf(true);
-  const splitLines = [];
-  if (li >= 0) {
-    const cur = splits[li], prev = li > 0 ? splits[li - 1] : null;
-    const field = k => {
-      if (cur[k] == null) return k + " —";
-      let out = k + " " + cur[k] + " cm";
-      if (prev && prev[k] != null) {
-        const d = Math.round((cur[k] - prev[k]) * 10) / 10;
-        out += d === 0 ? " (same)" : " (" + (d > 0 ? "+" : "") + d + ")";
-      }
-      return out;
-    };
-    splitLines.push(reportDow(cur.iso) + ": " + ["left", "right", "middle"].map(field).join(", "));
-  }
-
-  /* 6. Body Check and pain. */
-  const bodyRows = [];
-  loadReadinessLog().forEach(c => {
-    const d = edmontonISO(new Date(c.at || 0));
-    if (!inWeek(d) || !(c.abnormal || c.ended === "stop")) return;
-    const zones = BODY_ZONES.filter(z => Number((c.zoneSev || {})[z.n]) >= 2)
-      .map(z => z.label + ": " + (REPORT_SEV[Number(c.zoneSev[z.n])] || "marked"));
-    bodyRows.push({ t: c.at || 0, line: reportDow(d) + ": Body Check " + (c.ended === "stop" ? "stop" : (c.suggestedLight || c.finalLight || "green"))
-      + (zones.length ? " — " + zones.join(", ") : "") });
-  });
-  week.filter(s => s.pain || s.safetyStop).forEach(s => bodyRows.push({ t: new Date(s.isoDate).getTime() || 0,
-    line: reportDow(workoutDate([s])) + ": session ended on a pain stop" }));
-  const bodyLines = bodyRows.sort((a, b) => a.t - b.t).map(b => b.line);
-
-  /* 7. Her answers. */
-  const moodByDay = new Map();
-  week.filter(s => s.mood).forEach(s => {
-    const d = workoutDate([s]);
-    moodByDay.set(d, (moodByDay.get(d) || "") + (MOOD_EMOJI[s.mood] || s.mood));
-  });
-  const answerLines = [];
-  if (moodByDay.size) answerLines.push("Mood: " + [...moodByDay.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([d, m]) => reportDow(d) + " " + m).join(", "));
-  const well = week.map(s => s.wentWell).filter(Boolean), next = week.map(s => s.nextTime).filter(Boolean);
-  if (well.length) answerLines.push("Went well: " + countPicks(well));
-  if (next.length) answerLines.push("Next time: " + countPicks(next));
-
-  const section = (head, body) => body.length ? [head + ":", ...body] : [head + ": none recorded"];
-  const build = mergeWarm => {
-    const ex = mainLines.concat(mergeWarm ? warmTotal : warmLines.concat(warmUnreachedLine), unnamedLine);
-    return [subject, "Morning stretches: " + stretchDays.size + " of 6"]
-      .concat(section("Sessions", sessionLines))
-      .concat(ex.length ? ["Exercises (done · partial · missed):", ...ex] : ["Exercises: none recorded"])
-      .concat(section("Steps", stepLines), section("Split check", splitLines),
-              section("Body Check and pain", bodyLines), section("Her answers", answerLines))
-      .join("\n");
-  };
-  let text = build(false);
-  if (text.length > REPORT_MAX_CHARS || text.split("\n").length > REPORT_MAX_LINES) text = build(true);
-  const email = String(settings.parentEmail || "").trim();
-  const mailto = "mailto:" + encodeURIComponent(email) + "?subject=" + encodeURIComponent(subject)
-    + "&body=" + encodeURIComponent(text.replace(/\n/g, "\r\n"));
-  return { subject, text, mailto, range: { from: range.from, to: range.to, label: range.label } };
-}
 
 export function buildGrownupVM(state) {
   const scope = state.gsScope || "week";
@@ -1164,11 +957,12 @@ export function buildGrownupVM(state) {
       read, suggest
     },
     guAlerts,
-    /* The Overview's Weekly report card (round 16 PR 2): the text, Email it,
-       and the parent email the mail goes to. */
+    /* The Overview's Weekly report card (round 16 PR 2; R2–R5 13 Dec 2026):
+       the same report model her "My week" shows, read-only here, and the
+       parent email her fallback mail goes to. Only she sends it. */
     report: gu === "overview" ? (() => {
-      const r = weeklyReport(todayIso);
-      return { text: r.text, subject: r.subject, mailto: r.mailto, rangeLabel: r.range.label,
+      const model = weekReport(todayIso);
+      return { model, rangeLabel: model.range.label,
         email: settings.parentEmail || "", emailNote: state.parentEmailNote || "", emailNoteOk: !!state.parentEmailNoteOk };
     })() : null,
     formCheck,

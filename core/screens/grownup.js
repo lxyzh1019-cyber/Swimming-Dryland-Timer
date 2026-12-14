@@ -11,6 +11,7 @@ import { escapeHtml, imgWithFallbacks, photoSources, kidButton } from "../util.j
 /* The week table is the Progress screen's own (R4 PR 6) — one function, so the
    kid's table and the grown-up's can never drift apart. */
 import { weekTable } from "./progress.js";
+import { reportTables } from "./report.js";
 
 /* EVERY STORED STRING ON THIS SCREEN GOES THROUGH HERE.
 
@@ -158,16 +159,17 @@ function stillTightCard(a, scopeLabel) {
 /* The grown-up's inputs: 48px tall, 16px text (iPad Safari zooms into less). */
 const GU_INPUT = "min-height:48px;padding:10px 13px;border-radius:var(--radius-md);border:2px solid var(--hairline);font-size:16px;font-weight:800;color:var(--ink);background:var(--surface-2);box-sizing:border-box;font-family:var(--font-ui);";
 
-/* WEEKLY REPORT (round 16 PR 2, W1–W3, D2): the week's report as it will be
-   mailed, the parent email it goes to, and Email it. The text is stored data
-   (names, picks), so it is escaped like everything else here. */
+/* WEEKLY REPORT (round 16 PR 2; R2 13 Dec 2026): the same tables she reads in
+   "My week", read-only, with the per-session time table and the moves that
+   ran over or fell short more than once. Only she sends the report; the
+   parent email here fills the To of her fallback mail. */
 function weeklyReportCard(vm) {
   const r = vm.report;
   if (!r) return "";
   return `<div data-weekly-report="1">${card(`
       ${secTitle("Weekly report · " + esc(r.rangeLabel))}
-      <div style="font-size:13px;font-weight:700;color:var(--ink-soft);margin:4px 0 10px;line-height:1.4;">Monday to Sunday, from her saved records. On Monday it is last week's. Email it opens your mail app with the report written out.</div>
-      <div data-report-text="1" style="white-space:pre-wrap;font-family:var(--font-ui);font-size:14px;font-weight:700;color:var(--ink);line-height:1.45;background:var(--surface-2);border-radius:var(--radius-md);padding:12px 14px;max-height:420px;overflow-y:auto;">${esc(r.text)}</div>
+      <div style="font-size:13px;font-weight:700;color:var(--ink-soft);margin:4px 0 10px;line-height:1.4;">Monday to Sunday, from her saved records. On Monday it is last week's. She sends it from her "My week" screen.</div>
+      <div data-report-tables="1">${reportTables(r.model, { grownup: true })}</div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;">
         <label style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:4px;">
           <span style="font-size:13px;font-weight:900;color:var(--ink-soft);text-transform:uppercase;letter-spacing:var(--ls-label);">Parent email</span>
@@ -175,8 +177,7 @@ function weeklyReportCard(vm) {
         </label>
         <button type="button" data-action="saveParentEmail" style="align-self:flex-end;${kidButton("neutral", { minH: 48, px: 15 })}padding:0 18px;">Save email</button>
       </div>
-      ${r.emailNote ? `<div role="status" style="font-size:13px;font-weight:800;margin-top:6px;color:${r.emailNoteOk ? "var(--mint-ink)" : "var(--stop-ink)"};">${esc(r.emailNote)}</div>` : ""}
-      <button type="button" data-action="emailReport" style="margin-top:12px;${kidButton("primary", { minH: 48, px: 15 })}padding:0 20px;">✉️ Email it${r.email ? " to " + esc(r.email) : ""}</button>`)}</div>`;
+      ${r.emailNote ? `<div role="status" style="font-size:13px;font-weight:800;margin-top:6px;color:${r.emailNoteOk ? "var(--mint-ink)" : "var(--stop-ink)"};">${esc(r.emailNote)}</div>` : ""}`)}</div>`;
 }
 
 /* SPLIT CHECK (round 16 PR 2, D3): on Saturday a grown-up measures the splits

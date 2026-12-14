@@ -10,7 +10,7 @@
    S1–S10 are the ten scenarios the prototype matched (scratchpad proof,
    2026-09-18); S11–S14 cover the three items it left unsettled and "start
    over". Run by `npm test`. */
-import { engine, store, outcome, util, data, svm, sscreen, tvm, pvm, gvm } from "./harness.mjs";
+import { engine, store, outcome, util, data, svm, sscreen, tvm, tscreen, pvm, gvm } from "./harness.mjs";
 
 let passed = 0;
 const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); passed++; };
@@ -714,7 +714,11 @@ for (const c of CARE) {
   same(store.xpForSession(e1), store.XP_SHOWED_UP, "stretch: pays the show-up, 90");
   same(Number(e1.roundsPlanned) || 0, 0, "stretch: no rounds");
   same(recordFor(DAY), null, "stretch: not counted as the day's training");
-  same(e1.ledger.length, data.MORNING.length * engine.morningRounds(), "stretch: one row per stretch move per round (D3 A: two rounds)");
+  /* Item S (13 Dec 2026): the warm-up runs in round 1 only, so a row per
+     move per round it runs in — 9 + 8 = 17, not 18. */
+  const stretchRows = Array.from({ length: engine.morningRounds() }, (_, i) =>
+    data.MORNING.filter(m => !m.rounds || i + 1 <= m.rounds).length).reduce((a, b) => a + b, 0);
+  same(e1.ledger.length, stretchRows, "stretch: one row per stretch move per round it runs in (warm-up round 1 only)");
   let parts = tvm.partsView({ dayKey: DAY, todayIso: MON, sessions: store.loadSessions(), careRec: null, light: "green", trainedToday: false });
   ok(parts.items.map(i => i.key).join() === "stretch,warmup,main", "parts: Stretch · Warm-up · Main set");
   ok(parts.items[0].done && !parts.items[1].done && !parts.items[2].done, "parts: the stretch reads done, training still open");
@@ -805,6 +809,64 @@ for (const c of CARE) {
   same(store.xpForSession(base), 0, "an older Sunday row (no careXp) stays at 0 XP");
   same(store.xpForSession({ ...base, careXp: true }), store.XP_SHOWED_UP, "a Sunday saved under the new rule pays 90");
   same(store.xpForSession({ ...base, careXp: true, safetyStop: true }), 0, "and a Sunday that stopped for pain pays 0");
+}
+
+/* R1 (13 Dec 2026): THE MOVE LIST EVERY DAY. Sunday shows its whole menu
+   before the session (every move with its dose) and the per-move review after
+   it, each move with her "still tight" answer and extra rounds; "Do it again"
+   stays. A weekday her Body Check turned into Recovery shows its care moves
+   the same way. 12 moves in the swim app, 13 in the skate app. */
+{
+  clockAt("2026-09-20T15:00:00Z");   // Sunday 09:00 Edmonton
+  fresh();
+  const menu = engine.assembleRecoveryCircuit("sunday")[0].exercises;
+  ok(menu.length === 12 || menu.length === 13, "Sunday's menu is the app's 12 or 13 moves (" + menu.length + ")");
+  const before = tvm.buildTodayVM({ selectedDay: "sunday", expanded: { recovery: true }, isWide: true });
+  ok(before.dayView.showBlocksList, "Sunday before the session: the move list is shown");
+  const rb = before.blocks.find(b => b.key === "recovery");
+  ok(rb && before.blocks[0] === rb, "Sunday's list is the recovery menu, first");
+  same(rb.moves.length, menu.length, "before: every Sunday move is listed");
+  ok(menu.every((ex, i) => rb.moves[i].text === ex.name + " · " + (ex.byReps ? data.doseLines(ex).short : ex.dose)), "before: each with its dose");
+  ok(!(before.dayView.recoveryItems || []).length, "the 3-line teaser is not drawn beside the full list");
+  const html = tscreen.todayWide(before);
+  ok(menu.every(ex => html.includes(ex.name.replace(/&/g, "&amp;").replace(/</g, "&lt;")) || html.includes(ex.name)), "before: the screen draws every move");
+  // The session: the first move still tight once (one extra round), the rest loose.
+  let first = null;
+  await drive({ dayKey: "sunday", light: "recovery" }, (ms, s) => {
+    clean(s);
+    if (s.phase === "repcheck") engine.answerRepCheck("all");
+    if (s.phase === "tightcheck" && s.tightResolver) {
+      const n = s.currentEx && s.currentEx.name;
+      if (!first) first = n;
+      engine.answerTight(n === first && !(s.tight[n] && s.tight[n].tight) ? "tight" : "loose");
+    }
+  });
+  const after = tvm.buildTodayVM({ selectedDay: "sunday", expanded: { recovery: true }, isWide: true });
+  ok(after.dayView.showBlocksList && after.dayView.isDone, "Sunday after the session: the list is still shown, as a review");
+  const ra = after.blocks.find(b => b.key === "recovery");
+  same(ra.review.length, menu.length, "after: one review row per Sunday move");
+  ok(ra.review.every(r => ["done", "partial", "skipped", "missing"].includes(r.status)), "after: each row says done / partial / skipped");
+  const tr = ra.review.find(r => r.name === first);
+  ok(tr && /^Loose now · \+1 extra round$/.test(tr.tight), "after: the still-tight move shows its answer and extra round: " + (tr && tr.tight));
+  ok(ra.review.filter(r => r.name !== first).every(r => !r.tight || r.tight === "Loose now"), "after: the other moves read Loose now");
+  same(after.dayView.ctaLabel, "Do it again", "Do it again stays on Sunday");
+  const h2 = tscreen.todayWide(after);
+  ok((h2.match(/data-move-review=/g) || []).length === menu.length && /data-move-tight="1"/.test(h2), "after: the screen draws every review row and the still-tight line");
+  clock.restore();
+  fresh();
+}
+{
+  clockAt("2026-09-14T14:00:00Z");   // Monday 08:00 Edmonton, a Recovery-light day
+  fresh();
+  await drive({ dayKey: DAY, light: "recovery" }, (ms, s) => { clean(s); if (s.phase === "tightcheck" && s.tightResolver) engine.answerTight("loose"); });
+  const care = engine.assembleRecoveryCircuit(DAY)[0].exercises;
+  const vm = tvm.buildTodayVM({ selectedDay: DAY, expanded: { recovery: true }, isWide: true });
+  const rb = vm.blocks.find(b => b.key === "recovery");
+  ok(vm.dayView.showBlocksList && rb, "Recovery-light weekday: the care moves are listed");
+  same(rb.review.length, new Set(care.map(e => e.name)).size, "Recovery-light weekday: one review row per care move");
+  ok(/data-move-review=/.test(tscreen.todayWide(vm)), "Recovery-light weekday: the review is drawn, not hidden under the parts");
+  clock.restore();
+  fresh();
 }
 
 console.log("✓ day records passed (" + passed + " assertions)");

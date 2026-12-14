@@ -655,3 +655,19 @@ Owner's asks (11 Dec): "add stretch on the landing page right pane" and "time ca
 | ST-10 | Item 7: runs ended 30–45 s after the card | `MOVE_STEP_SECS` 1, `BREAK_STEP_SECS` 0.5 in the estimate; `SESSION_START_SECS` 8 on every card time (the session's own +8) | daytime tolerance 60 → 20 s: swim and skate all days and the stretch pass; smoke estimate offset − 1.5 → − 0.75; Rev 9 baseline seconds re-frozen (keys and doses unchanged, checked) |
 | ST-11 | Item 8: extra "still tight" rounds were in no estimate | `tightExtraPlan`; Sunday card: "Each “still tight” round adds about 2 min (up to 24 rounds)." | daytime; browser |
 - CI note (11 Dec): the second commit renamed the feature-map line in FEATURES.md, and its first test run read the pull request text from before the text was updated, so the feature check failed on the old name (npm test, the browser fixture and the other steps passed). A re-run reuses the same event, so it failed the same way. Lesson: when a commit renames a feature-map line, update the pull request text first, then push.
+
+## Round 2026-12-13 — Stretch in 2 rounds, move review every day, "My week" (owner's S, R1–R5)
+Approved by the owner on 13 Dec 2026, 20:05 Alberta time; plan Rev 2 approved 14 Dec (decisions 1 A, 2 A, 3 A). Branch `claude/exciting-edison-ii5n1s` in both repos from main (swim e73dae0, skate f358b10; this repo e73dae0); `core/` identical; sw.js v46 → v47. Built in a cloud session (no hooks: rules v3.3.7 read by hand).
+
+| ID | Problem | Change | Proof |
+|---|---|---|---|
+| MW-1 | S: two stretch rounds took about 26 min | Holds halved, warm-up in round 1 only (`rounds` in `core/plan.js`), splits one 45 s hold, two new shoulder moves, Doorway Chest Stretch and Foam-Roller Thoracic Extension out | `core/test/daytime.mjs` 2b: hold total 650 s, 13 min, estimate 785 s, warm-up round 1 only; the simulated stretch run ends within 20 s of the card |
+| MW-2 | R1: Sunday and Recovery-light days hid the move list | `listPlan` from the care record; review rows carry the still-tight label | `core/test/dayrecords.mjs`: Sunday 12 moves before and after, tight label, Recovery-light Monday |
+| MW-3 | R2: the report opened Mail before she had read it | "My week" layer, Send after the bottom, share sheet with one HTML file + 5 lines, mailto fallback; "Email it" removed | `core/test/actions.mjs` (real scroll listener, cancel keeps the button, file name, 5 lines, fallback); `core/test/interaction.mjs`; `core/test/design.mjs` |
+| MW-4 | R3: the report skipped Sunday's moves and showed the stretch as "x of 6" only | Recovery and stretch tables | `core/test/report.mjs` |
+| MW-5 | R4: no per-move time | `startedAt`, `endedAt`, `planSecs`, `planWorkSecs`, `extraSecs`, `endAt` saved; `moveTimes` split Hold / Extra rounds / Gaps; finish summary | `core/test/daytime.mjs`: every day and the stretch, per-move times add up to the sitting within 5 s and per-move plan to the estimate within 15 s; `core/test/tight.mjs`: extra-round seconds saved, top 3 by Extra rounds |
+| MW-6 | R5: `dayPlannedSecs` saved, never shown | Day rows plan → real | `core/test/report.mjs` (Monday 25 → 34) |
+
+- Test changes: `core/test/report.mjs` rewritten against the table model (old text, mailto body and 2,000-character limit removed); `core/test/tight.mjs` keeps a timed-holds stretch move as a test-only fixture (no plan move uses timed holds now); `core/test/clocktune.mjs` checks the "press" wording on the clock card only (the finish summary may name a "… Press" move — it failed 1 run in 4 before the change).
+- Decision during the build: Band Shoulder Dislocates dose reads "30 s · 8 slow reps" (the clock first: the smoke rule for a timed move with reps). `endedAt` added so start and end are on the same clock as the rows.
+- Open: share sheet with a file on her real iPad and phone (not provable headless); first full per-move report is the week after the merge (old records start at the second move).

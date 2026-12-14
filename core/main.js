@@ -25,7 +25,9 @@ import { sessionScreen, updateSessionTick } from "./screens/session.js";
 import { buildQuizDeck, answerQuizDeck, finishQuizDeck, quizDeckHtml, newPrizeDraw, claimPrize, prizeDrawHtml } from "./screens/overlays.js";
 import { buildProgressVM, toggleRedeem } from "./vm/progress.js";
 import { progressScreen } from "./screens/progress.js";
-import { buildGrownupVM, exportCsv, weeklyReport } from "./vm/grownup.js";
+import { buildGrownupVM, exportCsv } from "./vm/grownup.js";
+import { weekReport, summaryMailto } from "./vm/report.js";
+import { myWeekScreen, reportFile } from "./screens/report.js";
 import { grownupScreen } from "./screens/grownup.js";
 import { requireGrownup, answerPin, choosePin, allowPinChoice, clearPinChoice,
          pinRefusalReason, gateMode, lockGate, gateUnlocked, unlockByPasskey,
@@ -67,6 +69,7 @@ export const state = {
   moveReviewOpen: false,        // the finish screen's "See every move" list
   stepAsk: { picked: [], sent: false },   // the finish screen's "ready to step up?" picks (not saved until sent)
   reportMailOpened: null,       // round 16 PR 2: the report week (Monday ISO) she just sent from this finish screen
+  myWeek: null,                 // R2: her "My week" layer — { atEnd, sent, busy, note } while open (not saved)
   parentEmailNote: "", parentEmailNoteOk: false,   // result line under the parent email (Grown-up › Overview)
   pendingParts: null,           // which training parts the next GO runs (null = all that is left)
   chain: false,                 // "All together": the stretch's finish screen offers "Keep going"
@@ -225,6 +228,7 @@ function overlaysHtml() {
   html += gateHtml();
   if (state.quizDeck) html += quizDeckHtml(state.quizDeck);
   if (state.prizeDraw) html += prizeDrawHtml(state.prizeDraw);
+  if (state.myWeek) html += myWeekScreen({ model: weekReport(todayISODate()), ...state.myWeek });
   return html;
 }
 
@@ -288,6 +292,11 @@ function paint() {
   else { renderToday(); }
   const ov = overlaysHtml();
   if (ov) root.insertAdjacentHTML("beforeend", ov);
+  // A week that fits on one screen has no bottom to scroll to: Send is on.
+  if (state.myWeek && !state.myWeek.atEnd && typeof root.querySelector === "function") {
+    const sc = root.querySelector("[data-my-week-scroll]");
+    if (sc && sc.scrollHeight > 0 && sc.scrollHeight <= sc.clientHeight + 24) setTimeout(() => dispatch("myWeekAtEnd"), 0);
+  }
   // The force-line check's clip panels live through a redraw (round 16 PR 3).
   video.mountForceLine(root);
 }
@@ -317,6 +326,18 @@ export const opener = {
   openUrl(url) {
     if (typeof window !== "undefined" && window.location) window.location.href = url;
   }
+};
+
+/* THE ONE PLACE A FILE IS SHARED (R2, 13 Dec 2026): her week as one HTML
+   file through the share sheet. An object, so a test can put its own in. */
+export const sharer = {
+  makeFile(text, name) { return typeof File === "function" ? new File([text], name, { type: "text/html" }) : null; },
+  canShareFiles(files) {
+    const nav = typeof navigator !== "undefined" ? navigator : null;
+    try { return !!(nav && nav.share && nav.canShare && files.every(Boolean) && nav.canShare({ files })); }
+    catch (e) { return false; }
+  },
+  share(data) { return navigator.share(data); }
 };
 
 /* Actions whose answer depends on the ARGUMENT, not just the name. A rule here
@@ -692,14 +713,54 @@ Object.assign(RAW, {
     a.sent = true;
     render();
   },
-  /* "📬 Send this week's report to a grown-up" (round 16 PR 2, D1) — hers, no
-     PIN: it opens her mail app with the week's report and marks the week
-     sent, which hides the button for that week. */
-  sendWeeklyReport() {
-    const rep = weeklyReport(todayISODate());
-    opener.openUrl(rep.mailto);
-    markReportSent(rep.range.from);
-    state.reportMailOpened = rep.range.from;
+  /* "📬 Send this week's report to a grown-up" (round 16 PR 2, D1; R2 13 Dec
+     2026) — hers, no PIN. It no longer opens her mail: it opens "My week",
+     where she reads the week's tables. Send is at the bottom. */
+  openMyWeek() { state.myWeek = { atEnd: false, sent: false, busy: false, note: "" }; render(); },
+  closeMyWeek() { state.myWeek = null; render(); },
+  /* She reached the bottom (the scroll listener below, or a week that fits on
+     one screen): Send is enabled. The button is switched on in place, so the
+     page is not redrawn under her finger and does not jump back to the top. */
+  myWeekAtEnd() {
+    const mw = state.myWeek;
+    if (!mw || mw.atEnd) return;
+    mw.atEnd = true;
+    const b = root.querySelector('[data-action="sendMyWeek"]');
+    if (b && typeof b.removeAttribute === "function" && b.style) {
+      b.disabled = false; b.removeAttribute("disabled"); b.removeAttribute("aria-disabled");
+      b.style.opacity = ""; b.style.cursor = "";
+    } else render();
+  },
+  /* Send: the share sheet with the week as one HTML file and the 5-line
+     summary. A device that cannot share files opens her mail with the 5-line
+     summary instead. The week is marked sent when the share finishes (a
+     cancelled share sheet keeps her button), or when the mail opens. */
+  async sendMyWeek() {
+    const mw = state.myWeek;
+    if (!mw || !mw.atEnd || mw.sent || mw.busy) return;
+    const model = weekReport(todayISODate());
+    const markSent = () => {
+      markReportSent(model.range.from);
+      state.reportMailOpened = model.range.from;
+      mw.sent = true;
+    };
+    let file = null;
+    try { file = sharer.makeFile(reportFile(model), model.fileName); } catch (e) { file = null; }
+    if (file && sharer.canShareFiles([file])) {
+      mw.busy = true;
+      try {
+        await sharer.share({ files: [file], title: model.subject, text: model.summary.join("\n") });
+        markSent(); mw.note = "";
+      } catch (e) {
+        mw.note = e && e.name === "AbortError" ? "Not sent yet — tap Send when you are ready." : "That didn't send — tap Send to try again.";
+      }
+      mw.busy = false;
+      render();
+      return;
+    }
+    opener.openUrl(summaryMailto(model));
+    markSent();
+    mw.note = "Your mail app opened — tap Send there.";
     render();
   },
   toggleRail() { state.railOpen = state.railOpen === false; render(); },
@@ -1040,7 +1101,6 @@ Object.assign(RAW, {
   declineStepUp(arg) { if (arg) answerStepUp(arg, false); render(); },
   /* Round 16 PR 2 — the weekly report's grown-up controls, all behind the PIN.
      Email it opens the same mailto as her button. */
-  emailReport() { opener.openUrl(weeklyReport(todayISODate()).mailto); },
   /* The parent email (D2): a simple x@y.z address; empty clears it. Read from
      the field unless a value is handed in. */
   saveParentEmail(arg) {
@@ -1053,7 +1113,7 @@ Object.assign(RAW, {
       return;
     }
     updateSettings({ parentEmail: v });
-    state.parentEmailNote = v ? "Saved — the report goes to " + v + "." : "Cleared — Email it leaves the To for you to fill.";
+    state.parentEmailNote = v ? "Saved — the report goes to " + v + "." : "Cleared — her mail leaves the To for you to fill.";
     state.parentEmailNoteOk = true;
     render();
   },
@@ -1244,6 +1304,14 @@ function startPendingSession(pending) {
   state.readiness = null;
   launchSession(pending);
 }
+
+/* "My week" (R2): Send is enabled once she has scrolled to the bottom. Scroll
+   does not bubble, so this listens in the capture phase. */
+root.addEventListener("scroll", e => {
+  const t = e.target;
+  if (!state.myWeek || state.myWeek.atEnd || !t || !t.dataset || t.dataset.myWeekScroll === undefined) return;
+  if (t.scrollTop + t.clientHeight >= t.scrollHeight - 24) dispatch("myWeekAtEnd");
+}, true);
 
 root.addEventListener("click", e => {
   const el = e.target.closest("[data-action]");

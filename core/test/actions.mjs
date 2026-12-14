@@ -434,11 +434,13 @@ ok(gatedNames.length > 20, "there are " + gatedNames.length + " gated actions to
 ["setStationStep", "approveStepUp", "declineStepUp"].forEach(n =>
   ok(gatedNames.includes(n), n + " is gated"));
 // Round 16 PR 2: the grown-up's report controls are gated, with a reason; her send is not.
-["saveSplitCheck", "saveParentEmail", "emailReport"].forEach(n =>
+["saveSplitCheck", "saveParentEmail"].forEach(n =>
   ok(gatedNames.includes(n) && typeof gate.GATE_REASON[n] === "string" && gate.GATE_REASON[n].length > 0,
      n + " is gated and says what the grown-up is approving"));
-ok(main.actionNames().includes("sendWeeklyReport") && gate.UNGATED_ACTIONS.includes("sendWeeklyReport"),
-   "sendWeeklyReport is on the kid-safe list");
+ok(["openMyWeek", "closeMyWeek", "myWeekAtEnd", "sendMyWeek"].every(n => main.actionNames().includes(n) && gate.UNGATED_ACTIONS.includes(n)),
+   "her My week actions (open, close, reached the end, send) are on the kid-safe list");
+ok(!main.actionNames().includes("emailReport") && !main.actionNames().includes("sendWeeklyReport") && !("emailReport" in gate.GATE_REASON),
+   "Email it and the old mail-first send are gone (R2, 13 Dec 2026: only she sends, after reading)");
 // Round 16 PR 3: every force-line action is the grown-up's, with a reason; none is on the kid-safe list.
 VIDEO_ACTIONS.forEach(n =>
   ok(gatedNames.includes(n) && !gate.UNGATED_ACTIONS.includes(n) && typeof gate.GATE_REASON[n] === "string" && gate.GATE_REASON[n].length > 0,
@@ -548,38 +550,92 @@ resetGateState();
   localStorage.clear(); store.migrate();
 }
 
-/* --- ROUND 16 PR 2: THE WEEKLY REPORT, THE PARENT EMAIL, THE SPLIT CHECK --
-   A grown-up saves the email and the split check and emails the report behind
-   the PIN; the girl's own send needs nobody and marks the week sent. The URL
-   goes through one seam (main.opener.openUrl), so it is captured here. */
+/* --- ROUND 16 PR 2 / R2 (13 Dec 2026): "MY WEEK", THE PARENT EMAIL, THE SPLIT CHECK
+   Her button opens "My week": she reads the tables, and Send — enabled only
+   once she has reached the bottom — shares one HTML file and the 5-line
+   summary through the share sheet (main.sharer), or, where files cannot be
+   shared, opens her mail with the 5 lines (main.opener.openUrl). The week is
+   marked sent when the share finishes or the mail opens; a cancelled share
+   keeps her button. A grown-up saves the email and the split check behind
+   the PIN. Both seams are captured here. */
 {
   localStorage.clear(); store.migrate();
+  store.updateSettings({ athleteName: "Robin" });
   gate.lockGate(); resetGateState();
-  const opened = [];
-  const realOpen = main.opener.openUrl;
+  const opened = [], shared = [];
+  const realOpen = main.opener.openUrl, realSharer = { ...main.sharer };
   main.opener.openUrl = url => { opened.push(url); };
-
-  // Her send: no PIN, the mailto opens, the week is marked sent.
-  fireEvent("click", clickTarget("sendWeeklyReport"));
-  ok(main.state.gateAsk === null && opened.length === 1 && /^mailto:\?subject=/.test(opened[0]),
-     "her send asks nobody and opens the mail (no parent email yet: an empty To)");
   const week = util.reportWeek(util.todayISODate());
-  ok(Number.isFinite((store.settings.reportSent || {})[week.from]), "and marks this report week sent (" + week.from + ")");
+  const isSent = () => Number.isFinite((store.settings.reportSent || {})[week.from]);
+  // The layer is painted with insertAdjacentHTML, which the DOM stub drops: catch it.
+  const realInsert = testRoot.insertAdjacentHTML;
+  testRoot.insertAdjacentHTML = (_pos, html) => { testRoot.innerHTML += html; };
+  const sendBtn = () => (document.getElementById("app").innerHTML.match(/<button[^>]*data-action="sendMyWeek"[^>]*>/) || [""])[0];
 
-  // The grown-up's Email it: behind the PIN.
-  fireEvent("click", clickTarget("emailReport"));
-  ok(main.state.gateAsk === "emailReport" && opened.length === 1, "Email it asks for a grown-up and opens nothing first");
-  main.actions.answerGate(TEST_PIN);
-  ok(opened.length === 2 && opened[1].startsWith("mailto:"), "once a grown-up answers, Email it opens the mail");
+  // Her button: no PIN, nothing opens, "My week" is drawn with Send off.
+  fireEvent("click", clickTarget("openMyWeek"));
+  ok(main.state.gateAsk === null && main.state.myWeek && opened.length === 0, "her button asks nobody and opens nothing yet: My week");
+  ok(/data-my-week="1"/.test(document.getElementById("app").innerHTML), "the My week layer is drawn");
+  ok(/disabled/.test(sendBtn()), "Send is disabled before she has scrolled to the bottom: " + sendBtn());
+  await main.actions.sendMyWeek();
+  ok(opened.length === 0 && !isSent(), "Send before the bottom does nothing");
+
+  // She reaches the bottom: Send is on. A share sheet that takes files gets the file and the 5 lines.
+  main.sharer.makeFile = (text, name) => ({ text, name });
+  main.sharer.canShareFiles = files => files.every(Boolean);
+  let fail = { name: "AbortError" };
+  main.sharer.share = async d => { shared.push(d); if (fail) throw fail; };
+  // The real scroll listener: halfway down nothing changes; at the bottom Send is on.
+  const scroller = top => ({ dataset: { myWeekScroll: "1" }, scrollTop: top, clientHeight: 600, scrollHeight: 2000 });
+  fireEvent("scroll", scroller(500));
+  ok(!main.state.myWeek.atEnd, "halfway down, Send stays off");
+  fireEvent("scroll", { dataset: {}, scrollTop: 1400, clientHeight: 600, scrollHeight: 2000 });
+  ok(!main.state.myWeek.atEnd, "another scroller reaching its end does not count");
+  fireEvent("scroll", scroller(1390));
+  ok(main.state.myWeek.atEnd, "at the bottom, Send is enabled");
+  main.render();
+  ok(sendBtn() && !/disabled/.test(sendBtn()), "and drawn enabled");
+  await main.actions.sendMyWeek();
+  ok(shared.length === 1 && !isSent() && main.state.myWeek && !main.state.myWeek.sent && /Not sent yet/.test(main.state.myWeek.note),
+     "a cancelled share sheet sends nothing and keeps her button, with a note");
+  fail = null;
+  await main.actions.sendMyWeek();
+  const d = shared[1];
+  ok(d && d.files.length === 1 && d.files[0].name === "Robin week " + week.from + ".html" && /^<!DOCTYPE html>/.test(d.files[0].text),
+     "the share carries one HTML file, <Name> week <Monday>.html");
+  ok(d.text.split("\n").length === 5 && /^Stretch days: \d of 6$/.test(d.text.split("\n")[0]), "and the 5-line summary as its text");
+  ok(isSent() && main.state.myWeek.sent && main.state.reportMailOpened === week.from, "a finished share marks the week sent");
+  await main.actions.sendMyWeek();
+  ok(shared.length === 2, "a sent week does not send again");
+  fireEvent("click", clickTarget("closeMyWeek"));
+  ok(main.state.myWeek === null, "Close leaves My week");
+
+  // No file sharing: her mail opens with the 5 lines, and the week is marked on the tap.
+  store.updateSettings({ reportSent: {} });
+  main.sharer.canShareFiles = () => false;
+  main.actions.openMyWeek(); main.actions.myWeekAtEnd();
+  await main.actions.sendMyWeek();
+  ok(opened.length === 1 && /^mailto:\?subject=/.test(opened[0]) && decodeURIComponent(opened[0].split("&body=")[1]).split("\r\n").length === 5,
+     "no file sharing: her mail opens with the 5-line summary (no parent email yet: an empty To)");
+  ok(isSent(), "and the week is marked sent");
+  main.actions.closeMyWeek();
+  Object.assign(main.sharer, realSharer);
 
   // The parent email: a simple x@y.z address, an empty value clears it.
+  fireEvent("click", clickTarget("saveParentEmail"));
+  if (main.state.gateAsk) main.actions.answerGate(TEST_PIN);
   main.actions.saveParentEmail("mom@example.com");
   ok(store.settings.parentEmail === "mom@example.com", "a grown-up saves the parent email");
   main.actions.saveParentEmail("not an email");
   ok(store.settings.parentEmail === "mom@example.com" && /email/i.test(main.state.parentEmailNote || ""),
      "a value that is not an address is refused, with a note");
-  main.actions.emailReport();
-  ok(opened[opened.length - 1].startsWith("mailto:mom%40example.com?subject="), "Email it now goes to that address");
+  store.updateSettings({ reportSent: {} });
+  main.sharer.canShareFiles = () => false;
+  main.actions.openMyWeek(); main.actions.myWeekAtEnd();
+  await main.actions.sendMyWeek();
+  ok(opened[opened.length - 1].startsWith("mailto:mom%40example.com?subject="), "her fallback mail now goes to that address");
+  main.actions.closeMyWeek();
+  Object.assign(main.sharer, realSharer);
   main.actions.saveParentEmail("  ");
   ok(store.settings.parentEmail === "", "an empty value clears it");
 
@@ -591,14 +647,14 @@ resetGateState();
   main.actions.saveSplitCheck("17|20|29");
   ok(store.loadSplitCheck().entries.length === 1 && store.loadSplitCheck().entries[0].left === 17, "a second save today replaces it");
 
-  // Locked again: none of the three changes anything.
+  // Locked again: neither changes anything.
   gate.lockGate(); resetGateState();
   const before = snapshot(), n = opened.length;
   main.actions.saveSplitCheck("1|1|1"); main.actions.cancelGate();
   main.actions.saveParentEmail("x@y.zz"); main.actions.cancelGate();
-  main.actions.emailReport(); main.actions.cancelGate();
-  ok(snapshot() === before && opened.length === n, "locked, the split check, the email and Email it change and open nothing");
+  ok(snapshot() === before && opened.length === n, "locked, the split check and the email change and open nothing");
   main.opener.openUrl = realOpen;
+  testRoot.insertAdjacentHTML = realInsert;
   gate.lockGate(); resetGateState();
   localStorage.clear(); store.migrate();
 }

@@ -180,6 +180,8 @@ export const EXERCISE_HOWTO = {
   },
   // — warm-up / mobility (biased toward Tom Merrick's clean mobility demos) —
   "Jump Rope": { search: "jump rope basic bounce technique tutorial" },
+  "Band Shoulder Dislocates": { search: "band shoulder dislocates mobility exercise tutorial" },
+  "Seated Shoulder Extension Stretch": { search: "seated shoulder extension stretch hands behind tutorial" },
   "Band Pass-Through": { search: "resistance band pass through shoulder mobility drill Tom Merrick" },
   "Cat-Camel": { search: "cat camel spine mobility exercise tutorial" },
   "90/90 Hip Switch": { search: "90 90 hip switch mobility drill Tom Merrick" },
@@ -514,31 +516,40 @@ export const TOP7_OF = Object.fromEntries([
   ...[PULL, CALF, NORDIC, STREAMLINE_JUMP_O, SQUAT_JUMP_O, TURN_OUT_O, TURN_IN_O].map(o => [o.name, "Power"]),
   ...[PHYSIO_R1_O, PHYSIO_R2_O, PHYSIO_R3_O].map(o => [o.name, "Physio"])]);
 
-/* ---- the morning stretch (Mon–Sat): the whole list twice, about 26 min ---- */
-/* Two rounds (owner, 8 Dec 2026; D3 A, 11 Dec 2026): the list once, then once
-   more, with the round-rest setting between. The Today card's stretch minutes
-   are estimated from this, so they follow any change here. */
+/* ---- the morning stretch (Mon–Sat): the whole list twice, about 13 min ---- */
+/* Two rounds at the SAME total time (owner, 13 Dec 2026, item S): the list
+   twice with each hold halved — not twice the time. The warm-up runs in round 1
+   only (`rounds: 1`, see exAtRound). Splits are one 45 s hold a round (90 s a
+   day), no timed sets. Holds: 355 s in round 1, 295 s in round 2, 650 s in
+   all. The Today card's stretch minutes are estimated from this list. */
 export const MORNING_ROUNDS = 2;
 const M = (o) => X({ block: "morning", driver: "time", ...o });
 export const MORNING = [
-  M({ name: "Warm Up: March or Jumping Jacks", work: 60, dose: "60 s", parentWatch: "Stopping before 60 s", fix: "Keep moving the full 60 s", transfer: "A warm body stretches further, safely", cue: "Get warm before stretching." }),
-  M({ name: "Front Split (left leg forward)", searchableName: "Front Split", work: 90, timedSets: 3, setRest: 10, dose: "3 × 30 s, 10 s rest", area: 14,
+  M({ name: "Warm Up: March or Jumping Jacks", rounds: 1, work: 60, dose: "60 s", parentWatch: "Stopping before 60 s", fix: "Keep moving the full 60 s", transfer: "A warm body stretches further, safely", cue: "Get warm before stretching." }),
+  M({ name: "Front Split (left leg forward)", searchableName: "Front Split", work: 45, dose: "45 s", area: 14,
       parentWatch: "Pain past 7 of 10, or bouncing", fix: "Add a block; ease back to 6–7", transfer: "A long, free kick from the hip", cue: "Yoga blocks under the hips; stay at 6–7 out of 10." }),
-  M({ name: "Front Split (right leg forward)", searchableName: "Front Split", work: 90, timedSets: 3, setRest: 10, dose: "3 × 30 s, 10 s rest", area: 14,
+  M({ name: "Front Split (right leg forward)", searchableName: "Front Split", work: 45, dose: "45 s", area: 14,
       parentWatch: "Pain past 7 of 10, or bouncing", fix: "Add a block; ease back to 6–7", transfer: "A long, free kick from the hip", cue: "Yoga blocks under the hips; stay at 6–7 out of 10." }),
-  M({ name: "Middle Split", work: 90, timedSets: 3, setRest: 10, dose: "3 × 30 s, 10 s rest", area: 7,
+  M({ name: "Middle Split", work: 45, dose: "45 s", area: 7,
       parentWatch: "Pain past 7 of 10, or bouncing", fix: "Add a block; ease back to 6–7", transfer: "Open hips for the breaststroke kick", cue: "Legs straight out to the sides, toes up, hips square; yoga blocks under the hips; stay at 6–7 out of 10." }),
-  M({ name: "Frog Stretch", work: 70, dose: "70 s", area: 7, parentWatch: "Knees off the tape line, or pain past 7", fix: "Knees back on the line; ease to 6–7", transfer: "Open hips for the breaststroke kick", cue: "Face down, knees wide, shins parallel, ankles in line with the knees; knees on the tape line; rock the hips back." }),
-  M({ name: "Kneeling Shin Stretch (Kneeling Ankle Stretch)", searchableName: "Kneeling Shin Stretch", work: 70, dose: "70 s", area: 10, parentWatch: "Pain in the ankle past 7, or knees lifted fast", fix: "Lift the knees less, slower", transfer: "Pointed feet for a stronger kick", cue: "Sit on the feet, lift the knees (pointed toes for the kick)." }),
-  M({ name: "Kneeling Lat Stretch", work: 60, dose: "60 s", area: 11, parentWatch: "Arms out of one line, or low back sags", fix: "Bottle back in line; chest down less", transfer: "A long reach in streamline", cue: "Hands on a bench holding a bottle; chest sinks down." }),
-  M({ name: "Doorway Chest Stretch", work: 60, eachSide: true, dose: "30 s each side", area: 5, parentWatch: "Elbow off the tape mark, or a pinch", fix: "Elbow on the mark; step through less", transfer: "An open chest for the arm recovery", cue: "Forearm on the door frame, elbow at shoulder height on the tape mark; step through gently." }),
-  M({ name: "Foam-Roller Thoracic Extension", work: 60, dose: "60 s", area: 11, parentWatch: "The hips lift", fix: "Hips down; smaller bend", transfer: "A flat upper back in streamline", cue: "Roller across the upper back just below the shoulder blades, hands behind the head; lean back over it; hips stay down." })
+  M({ name: "Frog Stretch", work: 35, dose: "35 s", area: 7,
+      parentWatch: "Knees off the tape line, or pain past 7", fix: "Knees back on the line; ease to 6–7", transfer: "Open hips for the breaststroke kick", cue: "Face down, knees wide, shins parallel, ankles in line with the knees; knees on the tape line; rock the hips back." }),
+  M({ name: "Kneeling Shin Stretch (Kneeling Ankle Stretch)", searchableName: "Kneeling Shin Stretch", work: 35, dose: "35 s", area: 10,
+      parentWatch: "Pain in the ankle past 7, or knees lifted fast", fix: "Lift the knees less, slower", transfer: "Pointed feet for a stronger kick", cue: "Sit on the feet, lift the knees (pointed toes for the kick)." }),
+  M({ name: "Kneeling Lat Stretch", work: 30, dose: "30 s", area: 11,
+      parentWatch: "Arms out of one line, or low back sags", fix: "Bottle back in line; chest down less", transfer: "A long reach in streamline", cue: "Hands on a bench holding a bottle; chest sinks down." }),
+  M({ name: "Band Shoulder Dislocates", work: 30, dose: "30 s · 8 slow reps", area: 5,
+      parentWatch: "Elbows bend, or the arms go fast", fix: "Widen the grip; go slower", transfer: "Free shoulders for a long reach in streamline",
+      cue: "Wide grip, arms straight, slow; narrow the grip as it gets easier." }),
+  M({ name: "Seated Shoulder Extension Stretch", work: 30, dose: "30 s", area: 5,
+      parentWatch: "Shoulders shrug up to the ears", fix: "Shoulders down; slide the hips less far", transfer: "An open chest for the arm recovery",
+      cue: "Hands behind, fingers pointing back; slide the hips forward." })
 ];
 export const MORNING_RULES = [
   "No pressing by a parent.",
   "Mornings feel tighter — that is normal.",
   "Take one block away after 2 easy days.",
-  "Hold length: 3 × 30 s → 2 × 45 s → 1 × 90 s, same total."
+  "Splits: 45 s a round, 2 rounds (90 s a day)"
 ];
 
 const DAY = (o) => ({ defaultLight: "green", ...o });
@@ -834,8 +845,8 @@ export const KID_COACHING = {
   "Nordic Hamstring Lower": { cue: "A parent holds the ankles; lower slowly." },
   "Middle Split": { cue: "Legs straight out to the sides; stay at 6–7 out of 10." },
   "Frog Stretch": { cue: "Knees on the tape line; rock the hips back." },
-  "Doorway Chest Stretch": { cue: "Elbow on the tape mark; step through gently." },
-  "Foam-Roller Thoracic Extension": { cue: "Lean back over the roller; hips stay down." },
+  "Band Shoulder Dislocates": { cue: "Arms straight, slow; narrow the grip as it gets easier." },
+  "Seated Shoulder Extension Stretch": { cue: "Fingers point back; slide the hips forward." },
   "Band Shoulder External Rotation": { cue: "Elbow tucked at the side; turn the hand out slowly." },
   "Band Shoulder Internal Rotation": { cue: "Elbow tucked at the side; turn the hand in slowly." },
   "Scapular Wall Walk": { cue: "Push out against the band; walk up, down, across." },

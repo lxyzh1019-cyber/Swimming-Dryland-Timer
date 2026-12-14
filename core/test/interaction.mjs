@@ -83,12 +83,13 @@ const { layoutFor } = await import(base + "layout.js");
 const up = layoutFor(810,1080), side = layoutFor(1080,810);
 ok(up.tightColumn !== side.tightColumn, "upright and landscape iPad differ in tightColumn — a rotation changes the layout");
 ok(/linear-gradient\(165deg,var\(--aqua-wash\)/.test(draw({ isWide:true, ...side })), "and the photo comes back on rotation to landscape");
-/* ---- ROUND 16 PR 2: THE WEEKLY REPORT, SENT BY HER OR BY A GROWN-UP ------
+/* ---- ROUND 16 PR 2 / R2: THE WEEKLY REPORT, SENT BY HER --------------------
    D1: after Sunday's recovery she can send the week's report herself — on the
    recovery's finish screen and on Today for the rest of Sunday. If Sunday's
    recovery was not done, the button is on Monday's Today instead, all day,
-   until she taps it. Never after a look-around. The grown-up's Overview card
-   has its own "Email it". Both open the same mailto, through one seam. */
+   until it is sent. Never after a look-around. The button opens "My week"
+   (R2, 13 Dec 2026); the grown-up's Overview card shows the same tables,
+   read-only — only she sends. */
 const tvm = H.tvm, tscreen = H.tscreen, gvm = H.gvm, gscreen = H.gscreen, util = H.util;
 const OUT = { sun: "2026-09-20", mon: "2026-09-21" };
 const sundayRow = (iso) => store.saveSession({ app: "test", athlete: store.athleteId(), dayKey: "sunday",
@@ -96,7 +97,7 @@ const sundayRow = (iso) => store.saveSession({ app: "test", athlete: store.athle
   lightResult: "recovery", safetyStop: false, pain: false, expectedWork: 1, outcomeVersion: 6, completedFully: true,
   ledger: [{ name: "Foam roll", block: "recovery", ci: 0, ei: 0, round: 1, driver: "time", plannedSecs: 60, actualSecs: 60, status: "done", at: 1 }] });
 const todayHtml = () => { const v = tvm.buildTodayVM({ selectedDay: util.edmontonDayKey(), expanded: {}, isWide: true }); return { v, html: tscreen.todayWide(v) }; };
-const hasSend = html => /data-action="sendWeeklyReport"/.test(html);
+const hasSend = html => /data-action="openMyWeek"/.test(html);
 {
   localStorage.clear(); store.migrate(); store.updateSettings({ cloudMirror: false });
   let restore = H.pinClock(OUT.sun + "T18:00:00Z");          // Sunday noon in Edmonton
@@ -187,19 +188,21 @@ const hasSend = html => /data-action="sendWeeklyReport"/.test(html);
   main.opener.openUrl = url => { opened.push(url); };
   const body = url => decodeURIComponent(url.split("&body=")[1]);
   const card = gvm.buildGrownupVM({ grownupTab: "overview", gsScope: "week", isWide: true });
-  ok(card.report && card.report.text.startsWith("Weekly report — Robin — "), "the Overview has the Weekly report card");
+  ok(card.report && card.report.model.subject.startsWith("Weekly report — Robin — "), "the Overview has the Weekly report card");
   const gHtml = gscreen.grownupScreen({ ...card, grownupUnlocked: true });
-  ok(/data-action="emailReport"/.test(gHtml) && /data-input="parentEmail"/.test(gHtml) && /data-action="saveParentEmail"/.test(gHtml),
-     "with Email it, the parent email field and its Save");
-  ok(gHtml.includes(card.report.text.split("\n")[0].replace(/&/g, "&amp;")), "and the report text itself");
-  gate.unlockByPasskey();
-  main.actions.emailReport();
-  ok(opened.length === 1 && opened[0].startsWith("mailto:mom%40example.com?subject="), "Email it opens a mailto to the parent: " + (opened[0] || "").slice(0, 60));
-  ok(body(opened[0]) === card.report.text.replace(/\n/g, "\r\n"), "whose body is the card's text");
+  ok(!/data-action="emailReport"/.test(gHtml) && /data-input="parentEmail"/.test(gHtml) && /data-action="saveParentEmail"/.test(gHtml),
+     "with the parent email field and its Save, and no Email it (R2: only she sends)");
+  ok(/data-report-tables="1"/.test(gHtml) && /data-report-table="days"/.test(gHtml) && /data-report-section="repeats"/.test(gHtml),
+     "and the report as tables, with the grown-up's repeat list");
+  // Her send, the way she taps it: My week, the bottom, Send. No PIN. Files cannot be shared here: her mail opens.
   gate.lockGate();
-  main.actions.sendWeeklyReport();
-  ok(main.state.gateAsk === null && opened.length === 2 && opened[1] === opened[0], "her send opens the same mailto, no PIN");
+  main.sharer.canShareFiles = () => false;
+  main.actions.openMyWeek(); main.actions.myWeekAtEnd();
+  await main.actions.sendMyWeek();
+  ok(main.state.gateAsk === null && opened.length === 1 && opened[0].startsWith("mailto:mom%40example.com?subject="), "her send opens her mail to the parent, no PIN");
+  ok(body(opened[0]).split("\r\n").length === 5, "with the 5-line summary");
   ok(Object.keys(store.settings.reportSent || {}).includes(util.reportWeek(util.todayISODate()).from), "and marks the week sent");
+  main.actions.closeMyWeek();
 
   /* ---- ROUND 16 PR 3: THE FORCE-LINE CHECK (Grown-up › Form check) --------
      The card is on the Form check tab, above the claims; it names the move,
