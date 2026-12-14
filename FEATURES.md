@@ -1,4 +1,4 @@
-# FEATURES — Splash (Swim Dryland Timer) — manifest v1 (partial) — confirmed 2026-09-24, updated 2026-10-01 (R4 PR 1, R4 PR 2, R4 PR 3, R4 PR 4, R4 PR 5, R4 PR 6, R4 PR 7, R5 colours and decoration, 2026-10-04 care/recovery day record, 2026-12-07 home plan round 16, PR 3 video and force-line check)
+# FEATURES — Splash (Swim Dryland Timer) — manifest v1 (partial) — confirmed 2026-09-24, updated 2026-10-01 (R4 PR 1, R4 PR 2, R4 PR 3, R4 PR 4, R4 PR 5, R4 PR 6, R4 PR 7, R5 colours and decoration, 2026-10-04 care/recovery day record, 2026-12-07 home plan round 16, PR 3 video and force-line check), 2026-12-14 report move names, counted band stretch, stretch finish title, folded sessions, physio order by day (F1–F5)
 
 Locked features of the current version. Every edit is checked against this list and ends with a regression table. Update this file in the same change that alters a feature. Over-list rather than under-list.
 
@@ -259,6 +259,15 @@ Approved by the owner on 13 Dec 2026, 20:05 Alberta time. Branch `claude/excitin
 - Day minutes (R5): each day's plan (saved `dayPlannedSecs` plus the stretch's plan) against its real minutes, in My week, the Grown-up Zone and the 5-line text. A day with no saved plan shows "? → real".
 - sw.js v46 → v47.
 
+## Report move names, counted band stretch, stretch finish title, folded sessions, physio order (14 Dec 2026, owner's F1–F5)
+Approved by the owner on 14 Dec 2026, 12:45 Alberta time. Branch `claude/loving-curie-8grvxb` in both repos; `core/` identical.
+- Report rows are moves (F1): in "Training moves" (My week, the Grown-up Zone, the HTML file) a station's row is the move she did, then the station and step in brackets — "Glute Bridge Hold (Hip, step 1)", "A-March (Skips, step 1)". A step up in the week gives one row per step, each under its own move name; a warm-up at step 2 or higher gives two rows (round 1 runs one step lower). Rows with no station (pull-ups, jumps, physio moves) keep their name. No row label is a station, step-group or block label. This replaces "Front (step 1)" / "Front (steps 1–2)" / "Skips".
+- Band Shoulder Dislocates is counted (F2): 8 slow reps in each of the 2 stretch rounds, 3.75 s a rep (30 s a round, as before), counted like the other paced rep moves; dose "8 slow reps". The stretch stays 13 min (estimate 785 s with the start); the other moves' holds are unchanged (590 s). The report's "Morning stretch" table shows "x of 8 reps" for it; timed moves keep "x of y s". This replaces "30 s · 8 slow reps" on a clock.
+- Stretch finish line (F3): after the morning stretch the summary line starts "Morning stretch" (`finishTitle`), not the day's training title: "Morning stretch · 13 min · 9 of 9 stretches". Training and Sunday finish lines are unchanged; the header during a session is unchanged.
+- Folded sessions (F4): Grown-up Zone › Weekly report › "Each session, move by move" shows one 48 px line per session — "Sun · Recovery · 23 → 32 min" — a native `<details data-report-sitting>` that opens its Move · Plan · Real · Why table. A session more than 2 min over its plan, on the whole minutes the line shows (`OPEN_OVER_MIN`), starts open; a session with no saved plan starts closed. "Ran over or fell short more than once" stays an open table. My week and the file have no session folds.
+- Physio order by day (F5, data only): Mon and Fri: Lateral Band Walk (Band Toe Walk Sideways) · Scapular Wall Walk · Split-Stance Pallof Press (figure 8). Wed and Sat: Scapular Wall Walk · Split-Stance Pallof Press (figure 8) · Lateral Band Walk (Band Toe Walk Sideways). Thu: Split-Stance Pallof Press (figure 8) · Lateral Band Walk (Band Toe Walk Sideways) · Scapular Wall Walk. Green runs all three; Yellow the first two; Red the first. A Yellow week runs Lateral Band Walk 3, Scapular Wall Walk 4, Split-Stance Pallof Press 3. Tuesday has no physio station. Doses, cues and every other station unchanged. Green day minutes are the same to the second; Yellow and Red minutes follow the moves they now run (Yellow: Wed 933 → 1029 s, Thu 991 → 1057 s, Sat 898 → 994 s; Red: Wed 569 → 599 s, Thu 596 → 691 s, Sat 539 → 569 s).
+- sw.js v47 → v48.
+
 ## Feature map (Q10 B — read by the feature check in `.github/workflows/test.yml`)
 - Week plan content — files: js/data.js, js/sport.js — test: test/smoke.mjs
 - Bar lead-in — files: js/data.js, core/engine.js, test/leadin.mjs — test: test/leadin.mjs
@@ -282,3 +291,7 @@ Approved by the owner on 13 Dec 2026, 20:05 Alberta time. Branch `claude/excitin
 - Clear steps (hold, rep target, step line, round name, time left) — files: js/data.js, core/plan.js, core/engine.js, core/vm/session.js — test: core/test/clearsteps.mjs
 - Clock answers (her answers tune a moving step's clock, never its reps) — files: core/plan.js, core/store.js, core/engine.js, core/vm/session.js, core/screens/session.js, core/vm/grownup.js, core/screens/grownup.js, core/main.js — test: core/test/clocktune.mjs
 - Stretch on the day card and the day's time (peek list, one list on today, chips, one-sum minutes, own rep pace, two stretch rounds, split check ahead, steps between clocks, still-tight rounds) — files: core/vm/today.js, core/screens/today.js, core/engine.js, js/data.js — test: core/test/daytime.mjs
+- Report rows named by the move — files: core/vm/report.js, core/screens/report.js — test: core/test/report.mjs
+- Grown-up Zone folded sessions — files: core/vm/report.js, core/screens/report.js — test: core/test/report.mjs
+- Stretch finish title — files: core/vm/session.js, core/screens/session.js — test: core/test/dayrecords.mjs
+- Physio order by day — files: js/data.js — test: test/smoke.mjs

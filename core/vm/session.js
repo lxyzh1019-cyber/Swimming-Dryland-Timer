@@ -793,6 +793,9 @@ export function buildSessionVM(state) {
       : "Answer below — or just move on.",
 
     sessionDayTitle: day.title || "",
+    /* The finish line's first words (F3, 14 Dec 2026): the stretch is not the
+       day's training, so its finish says "Morning stretch", not the day title. */
+    finishTitle: sess.morning ? "Morning stretch" : (day.title || ""),
     elapsedDisplay: fmtMMSS(sess.elapsed),
     paceNote,
     paceBand: (pace && pace.band) || "",

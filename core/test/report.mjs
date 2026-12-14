@@ -29,9 +29,11 @@ const shift = (iso, n) => { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate
 const dow = iso => DOW[new Date(iso + "T12:00:00Z").getUTCDay()];
 // Noon in Edmonton (UTC-6 in September and October).
 const noon = (iso, h = 18) => iso + "T" + String(h).padStart(2, "0") + ":00:00Z";
-const keyOf = r => r.station ? "s|" + r.station : "n|" + r.name;
-const labelOf = r => r.station && CORE[r.station] ? CORE[r.station]
-  : r.station && STEPS[r.station] ? STEPS[r.station].label : r.name;
+/* F1 (14 Dec 2026): a row is a MOVE. A station's rows are keyed by the move
+   and its step, and labelled "<move> (<station>, step <n>)". */
+const stLabel = k => CORE[k] || STEPS[k].label;
+const keyOf = r => r.station ? "s|" + r.station + "|" + r.step + "|" + r.name : "n|" + r.name;
+const labelOf = r => r.station ? r.name + " (" + stLabel(r.station) + ", step " + r.step + ")" : r.name;
 const isWarm = block => block !== "main";
 
 /* ---- the seed -------------------------------------------------------------
@@ -52,7 +54,9 @@ function training(dayKey, date, light, opts = {}) {
         const x = exAtRound(ex, r);
         if (!x) return;
         const byReps = !!x.byReps;
-        const row = { name: x.name, block: c.block, ci, ei, round: r, driver: byReps ? "reps" : "time",
+        // A step the seed sets takes that step's own move name, as the runner saves it.
+        const setStep = x.station && opts.stepOf ? opts.stepOf(x.station) : 0;
+        const row = { name: setStep ? STEPS[x.station].levels[setStep - 1].name : x.name, block: c.block, ci, ei, round: r, driver: byReps ? "reps" : "time",
           plannedSecs: byReps ? 0 : (x.work || 0), actualSecs: 0, repsPlanned: byReps ? 10 : 0, repsCounted: 0,
           segmentsPlanned: 1, segmentsDone: 0, status: "done", at: ++rowAt,
           ...(x.station ? { station: x.station, step: (opts.stepOf && opts.stepOf(x.station)) || x.step || 1 } : {}) };
@@ -90,8 +94,12 @@ function morning(date, paid = true, extra = {}) {
   const ledger = [];
   cs.forEach((c, ci) => { for (let r = 1; r <= (c.rounds || 1); r++) c.exercises.forEach((ex, ei) => {
     const x = exAtRound(ex, r);
-    if (x) ledger.push({ name: x.name, block: c.block, ci, ei, round: r,
-      driver: "time", plannedSecs: x.work || 60, actualSecs: paid ? (x.work || 60) : 0, repsPlanned: 0, repsCounted: 0,
+    if (!x) return;
+    // A counted stretch move (F2) saves reps, a timed one seconds — as the runner does.
+    const n = x.byReps ? x.prescription.totalReps : 0;
+    ledger.push({ name: x.name, block: c.block, ci, ei, round: r,
+      driver: x.byReps ? "reps" : "time", plannedSecs: x.byReps ? 0 : (x.work || 60), actualSecs: paid ? (x.work || 30) : 0,
+      repsPlanned: n, repsCounted: paid ? n : 0,
       status: paid ? "done" : "skipped", at: ++rowAt });
   }); });
   store.saveSession({ app: sport.APP_ID, athlete: store.athleteId(), dayKey: ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][new Date(date + "T12:00:00Z").getUTCDay()],
@@ -299,6 +307,16 @@ ok(R.summary[4] === "Pain stop: Thu", "the summary names the pain stop: " + R.su
   ok(/^8 of 10$/.test(one[2]), "a move of both rounds: 8 full holds of 10 rows (Thu skipped twice): " + one[2]);
   const warm = rowOf(R, "stretch", names[0]);
   ok(warm[2] === "4 of 5", "the warm-up runs once a day: 4 of 5: " + warm[2]);
+  /* F2 (14 Dec 2026): a counted stretch move reads in reps, a timed one in
+     seconds. Thu's two skipped rows count 0, so the average is under the ask. */
+  const all = engine.morningCircuits().flatMap(c => c.exercises);
+  const counted = all.filter(e => e.byReps), timed = all.filter(e => !e.byReps);
+  ok(counted.length >= 1, "the stretch has a counted move (" + counted.map(e => e.name).join() + ")");
+  counted.forEach(e => {
+    const n = e.prescription.totalReps, cell = rowOf(R, "stretch", e.name)[3];
+    ok(cell === Math.round(n * 8 / 10) + " of " + n + " reps", e.name + ": reps counted of " + n + " reps: " + cell);
+  });
+  timed.forEach(e => ok(/^\d+ of \d+ s$/.test(rowOf(R, "stretch", e.name)[3]), e.name + ": a timed move stays in seconds"));
 }
 
 /* ---- training moves ---- */
@@ -314,7 +332,7 @@ const seedRows = plan.filter(p => p.date >= W.mon && p.date <= W.sun && !isWarm(
 for (const [k, t] of tal) {
   if (t.warm) continue;
   const rows = seedRows.filter(p => "m|" + keyOf(p.row) === k && (p.fate === "done" || p.fate === "partial"));
-  const label = t.core ? t.label + " (step" + (t.steps.size > 1 ? "s " + Math.min(...t.steps) + "–" + Math.max(...t.steps) : " " + [...t.steps][0]) + ")" : t.label;
+  const label = t.label;
   const row = mainRow(R, label);
   ok(row, "a row for " + label + show);
   ok(row.cells.slice(1).join() === [t.done, t.partial, t.missed].join(),
@@ -331,10 +349,43 @@ for (const [k, t] of tal) {
     ok(row.note === "best " + best + " s, avg " + avg + " s of " + planS, label + ": best " + best + ", avg " + avg + " of " + planS + " — " + row.note);
   }
 }
-ok(mainRow(R, CORE[coreKey] + " (steps 1–2)"), "the station whose step moved mid-week shows both steps");
+/* F1: the station whose step moved mid-week has one row per step, each under
+   its own move name, the lower step first. */
 {
-  const mv = sec(R, "moves").rows.map(r => r[0]);
-  ok(mv.findIndex(l => l.startsWith("Front (")) < mv.findIndex(l => l.startsWith("Back (")), "core stations first, Front … Back");
+  const lv = STEPS[coreKey].levels, mv = sec(R, "moves").rows.map(r => r[0]);
+  const l1 = lv[0].name + " (" + CORE[coreKey] + ", step 1)", l2 = lv[1].name + " (" + CORE[coreKey] + ", step 2)";
+  ok(mainRow(R, l1) && mainRow(R, l2) && lv[0].name !== lv[1].name, "a step up in the week: a row for each step, by move name" + show);
+  ok(mv.indexOf(l1) + 1 === mv.indexOf(l2), "the two steps of one station sit together, step 1 first");
+  ok(!mv.some(l => /\(steps? \d/.test(l)), "no row is labelled by a station with its steps");
+  ok(mv.findIndex(l => l.includes("(Front, step")) < mv.findIndex(l => l.includes("(Back, step")), "core stations first, Front … Back");
+}
+/* F1 ACCEPTANCE: no row label of the weekly report — in the model her screen,
+   the Grown-up Zone and the file all draw — is a station label, a step-group
+   label or a block label. A move is named by the move. */
+{
+  const CATEGORY = new Set([...Object.values(CORE), ...Object.keys(STEPS).map(k => STEPS[k].label),
+    ...Object.values(data.BLOCK_LABEL || {}), ...(data.TOP7 || [])].map(v => String(v).trim().toLowerCase()));
+  const check = (Rx, what) => {
+    Rx.sections.forEach(x => (x.rows || []).forEach(r =>
+      ok(!CATEGORY.has(String(r[0]).trim().toLowerCase()), what + " › " + x.title + ": the row \"" + r[0] + "\" is a category label, not a move")));
+    Rx.grownup.sittings.forEach(t => t.rows.forEach(r =>
+      ok(!CATEGORY.has(String(r[0]).replace(/ · R\d+$/, "").trim().toLowerCase()), what + " › " + t.title + ": \"" + r[0] + "\" is a category label")));
+    Rx.grownup.repeats.rows.forEach(r => ok(!CATEGORY.has(String(r[0]).trim().toLowerCase()), what + " › repeats: \"" + r[0] + "\""));
+  };
+  check(R, "seeded week");
+  // Every station row names its move, then the station and step in brackets.
+  const m = sec(R, "moves");
+  const stationRows = plan.filter(p => p.date >= W.mon && p.date <= W.sun && p.row.station && p.fate !== "unreached");
+  ok(stationRows.length > 0 && stationRows.every(p => m.rows.some(r => r[0] === p.row.name + " (" + stLabel(p.row.station) + ", step " + p.row.step + ")")),
+     "every station row reads <move> (<station>, step n)" + show);
+  // The step-1 examples of the plan, where this day runs them.
+  [["front", 1], ["sideplank", 1], ["twist", 1], ["hip", 1], ["back", 1]].forEach(([k, n]) => {
+    const want = STEPS[k].levels[n - 1].name + " (" + CORE[k] + ", step " + n + ")";
+    if (stationRows.some(p => p.row.station === k && p.row.step === n && p.main)) ok(mainRow(R, want), "the row " + want);
+  });
+  // The file she sends and the Grown-up Zone draw these labels, escaped.
+  const file = repScreen.reportFile(R), zone = repScreen.reportTables(R, { grownup: true });
+  m.rows.forEach(r => ok(file.includes(util.escapeHtml(r[0])) && zone.includes(util.escapeHtml(r[0])), "the file and the Grown-up Zone show " + r[0]));
 }
 ok(/^\d+,1,[1-9]\d*$/.test(mainRow(R, repMove.name).cells.slice(1).join()), "⏭ and short both counted on " + repMove.name);
 const unnamedWeek = plan.filter(p => p.date >= W.mon && p.date <= W.sun && p.fate === "unreached" && p.main && !nameable(p)).length;
@@ -396,11 +447,23 @@ R.sections.forEach(x => {
   // One day: every hold of the core station cut short at 12 s, the rest done.
   training("monday", "2026-10-05", "green", { fate: r => r.station === coreKey && r.block === "main" ? "partial" : "done", partialSecs: 12 });
   const one = rep.weekReport("2026-10-07");
-  const row = mainRow(one, CORE[coreKey] + " (step 1)");
+  const row = mainRow(one, STEPS[coreKey].levels[0].name + " (" + CORE[coreKey] + ", step 1)");
   ok(row && row.cells.slice(1).join() === "0,3,0" && row.note === "best 12 s, avg 12 s of 40", "held 12 s of 40 three times reads 12 s, never 40: " + (row && row.note));
   const warmStations = engine.assembleCircuits("monday", "green").find(c => c.block === "warmup").exercises.filter(e => e.station);
-  ok(warmStations.every(e => { const w = warmRow(one, STEPS[e.station].label); return w && w.cells.slice(1).join() === "2,0,0"; }),
-     "each warm-up station by its label, both rounds done");
+  ok(warmStations.every(e => { const w = warmRow(one, STEPS[e.station].levels[0].name + " (" + STEPS[e.station].label + ", step 1)"); return w && w.cells.slice(1).join() === "2,0,0"; }),
+     "each warm-up station by its move name (station, step 1), both rounds done");
+  ok(warmStations.every(e => !warmRow(one, STEPS[e.station].label)), "no warm-up row is the bare station label");
+}
+
+/* ---- F2: a counted stretch move with every rep counted reads "x of x reps" ---- */
+{
+  localStorage.clear(); store.migrate();
+  morning("2026-10-05", true);
+  const one = rep.weekReport("2026-10-07");
+  const counted = engine.morningCircuits().flatMap(c => c.exercises).filter(e => e.byReps);
+  counted.forEach(e => ok(rowOf(one, "stretch", e.name)[3] === e.prescription.totalReps + " of " + e.prescription.totalReps + " reps",
+    e.name + ": every rep counted reads x of x reps: " + rowOf(one, "stretch", e.name)[3]));
+  ok(counted.some(e => rowOf(one, "stretch", e.name)[3] === "8 of 8 reps"), "the band move reads 8 of 8 reps");
 }
 
 /* ---- the unnamed not-reached total ---- */
@@ -498,6 +561,43 @@ localStorage.clear(); store.migrate();
   store.saveSession(sitting(0)); store.saveSession(sitting(1));
   const W3 = rep.weekReport("2026-09-18");
   ok(W3.grownup.repeats.rows.map(r => r.join("|")).join() === "E|2|0,F|0|2", "E ran over twice (+20 s), F fell short twice: " + JSON.stringify(W3.grownup.repeats.rows));
+}
+
+/* =========================================================================
+   4b. F4 (14 Dec 2026) — THE GROWN-UP ZONE FOLDS EACH SESSION to one line that
+       opens its move table. A session more than 2 min over its plan starts
+       open; on plan, exactly 2 over, or with no saved plan it starts closed.
+       The repeat list stays an open table.
+   ========================================================================= */
+{
+  localStorage.clear(); store.migrate();
+  const t0 = Date.parse("2026-09-15T18:00:00Z");
+  const sit = (day, off, realSecs, planEach) => {
+    const start = t0 + off * 86400000;
+    const ledger = ["A", "B"].map((name, i) => ({ name, block: "recovery", ci: 0, ei: i, round: 1, driver: "time", plannedSecs: 60,
+      actualSecs: 60, status: "done", at: start + (i + 1) * (realSecs / 2) * 1000, ...(planEach ? { planSecs: planEach, planWorkSecs: 60 } : {}) }));
+    return { app: sport.APP_ID, athlete: store.athleteId(), dayKey: day, sessionType: "spa", light: "recovery", lightResult: "recovery",
+      startedAt: new Date(start).toISOString(), isoDate: new Date(start + realSecs * 1000).toISOString(),
+      dayIso: new Date(start).toISOString().slice(0, 10), durationSecs: realSecs, ledger, outcomeVersion: outcome.OUTCOME_VERSION, completedFully: true };
+  };
+  store.saveSession(sit("tuesday", 0, 12 * 60, 90));     // plan 3 → real 12: over
+  store.saveSession(sit("wednesday", 1, 5 * 60, 90));    // plan 3 → real 5: 2 over, not more
+  store.saveSession(sit("thursday", 2, 3 * 60, 90));     // plan 3 → real 3: on plan
+  store.saveSession(sit("friday", 3, 20 * 60, 0));       // no plan saved
+  const Wf = rep.weekReport("2026-09-19");
+  const S = Wf.grownup.sittings;
+  ok(S.length === 4 && S.map(x => x.planMin + ">" + x.realMin).join() === "3>12,3>5,3>3,null>20", "four sessions, plan → real: " + S.map(x => x.planMin + ">" + x.realMin).join());
+  ok(S.map(x => x.open).join() === "true,false,false,false", "only the session more than " + rep.OPEN_OVER_MIN + " min over its plan starts open: " + S.map(x => x.open).join());
+  const zone = repScreen.reportTables(Wf, { grownup: true });
+  const folds = zone.match(/<details data-report-sitting="1"[^>]*>/g) || [];
+  ok(folds.length === 4 && folds.filter(f => / open/.test(f)).length === 1 && / open/.test(folds[0]), "one fold per session; the over one open: " + folds.join(" "));
+  ok(zone.includes("Tue · Recovery · 3 → 12 min") && zone.includes("Fri · Recovery · 20 min"), "the fold's line: day · kind · plan → real min");
+  const sums = zone.match(/<summary style="[^"]*"/g) || [];
+  ok(sums.length === 4 && sums.every(x => /min-height:48px/.test(x)), "each fold line is a 48 px tap target");
+  ok((zone.match(/data-report-table="sitting"/g) || []).length === 4, "each fold holds its Move · Plan · Real · Why table");
+  const rAt = zone.indexOf('data-report-section="repeats"'), fAt = zone.indexOf("<details data-report-sitting");
+  ok(rAt >= 0 && rAt < fAt && !/<details/.test(zone.slice(0, fAt)), "the repeat list stays an open table, outside the folds");
+  ok(!/<details/.test(repScreen.reportTables(Wf)) && !/<details/.test(repScreen.reportFile(Wf)), "her screen and the file have no session folds");
 }
 
 /* =========================================================================

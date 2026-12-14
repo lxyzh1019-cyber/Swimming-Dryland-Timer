@@ -20,6 +20,11 @@
 
    Every table has at most four columns and short cells, so it reads on a
    phone. Nothing here names a move: names come from the saved rows.
+
+   14 Dec 2026 (F1): a row of the training table is a MOVE, never a station
+   or a group. A station's rows are named by the move she did, with the
+   station and the step in brackets — "Glute Bridge Hold (Hip, step 1)" —
+   and each step she ran in the week has its own row.
    ============================================================ */
 
 import { STEPS, BODY_ZONES } from "../data.js";
@@ -28,7 +33,7 @@ import { settings, loadSessions, morningPays, loadSplitCheck, loadStationSteps, 
 import { dayRecords, workoutDate, mergeLedgerRows } from "../outcome.js";
 import { edmontonISO, todayISODate, reportWeek } from "../util.js";
 
-const CORE_STATION_LABEL = { front: "Front", sideplank: "Side", twist: "Twist", hip: "Hip", back: "Back" };
+export const CORE_STATION_LABEL = { front: "Front", sideplank: "Side", twist: "Twist", hip: "Hip", back: "Back" };
 const CORE_STATION_ORDER = Object.keys(CORE_STATION_LABEL);
 const REPORT_DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEK_DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -38,6 +43,8 @@ const MOOD_EMOJI = { great: "😀", okay: "🙂", tired: "😴" };
 const LIGHT_WORD = { green: "Green", yellow: "Yellow", red: "Red", recovery: "Recovery" };
 /* A move "ran over" when its real time is this many seconds past its plan. */
 export const OVER_SECS = 10;
+/* A session "ran over" when its real minutes are more than this past its plan (F4). */
+export const OPEN_OVER_MIN = 2;
 
 const stationLabel = key => CORE_STATION_LABEL[key] || (STEPS[key] && STEPS[key].label) || String(key || "");
 const reportDow = iso => REPORT_DOW[new Date(iso + "T12:00:00Z").getUTCDay()];
@@ -206,28 +213,46 @@ export function weekReport(todayIso = todayISODate()) {
   morningRows.forEach(s => {
     const d = workoutDate([s]);
     (s.ledger || []).filter(r => r && r.name).forEach(r => {
-      const g = stretchMoves.get(r.name) || { name: r.name, days: new Set(), done: 0, rows: 0, held: 0, planned: 0 };
+      const g = stretchMoves.get(r.name) || { name: r.name, days: new Set(), done: 0, rows: 0, held: 0, planned: 0,
+        timeRows: 0, repRows: 0, reps: 0, repsPlanned: 0 };
       g.days.add(d); g.rows++;
       if (r.status === "done") g.done++;
-      g.held += Math.max(0, Number(r.actualSecs) || 0); g.planned += Math.max(0, Number(r.plannedSecs) || 0);
+      /* A counted stretch move (F2, 14 Dec 2026: Band Shoulder Dislocates) is
+         read in reps — the average she counted, of the reps a round asks. */
+      if (r.driver === "reps" || Number(r.repsPlanned) > 0) {
+        g.repRows++; g.reps += Math.max(0, Number(r.repsCounted) || 0);
+        g.repsPlanned = Math.max(g.repsPlanned, Number(r.repsPlanned) || 0);
+      } else {
+        g.timeRows++;
+        g.held += Math.max(0, Number(r.actualSecs) || 0); g.planned += Math.max(0, Number(r.plannedSecs) || 0);
+      }
       stretchMoves.set(r.name, g);
     });
   });
   const stretchTable = [...stretchMoves.values()].map(g => [g.name, String(g.days.size), g.done + " of " + g.rows,
-    Math.round(g.held / g.rows) + " of " + Math.round(g.planned / g.rows) + " s"]);
+    g.repRows && g.repsPlanned > 0 ? Math.round(g.reps / g.repRows) + " of " + g.repsPlanned + " reps"
+      : Math.round(g.held / (g.timeRows || 1)) + " of " + Math.round(g.planned / (g.timeRows || 1)) + " s"]);
 
-  /* ---- the training moves: one row per station or move ---- */
-  const groups = new Map();
+  /* ---- the training moves: one row per MOVE (F1) ----
+     A station's rows are grouped by the move she did at her step, so a step
+     up in the week — and a warm-up's round one step lower — is its own row.
+     `stationKey` is the station of the day (the same in every round); it
+     places the rows and names a station she never reached. */
+  const groups = new Map(), stationSeen = new Map();
   let unnamed = 0, warmUnreached = 0;
-  const groupKey = row => (row.block === "main" ? "m|" : "w|") + (row.station ? "s|" + row.station : "n|" + row.name);
+  const stepOf = row => Math.max(1, Number(row.step) || 1);
+  const stationKey = row => (row.block === "main" ? "m|" : "w|") + (row.station ? "s|" + row.station : "n|" + row.name);
+  const groupKey = row => stationKey(row) + (row.station ? "|" + stepOf(row) + "|" + row.name : "");
   const groupFor = row => {
-    const k = groupKey(row);
+    const k = groupKey(row), sk = stationKey(row);
+    if (!stationSeen.has(sk)) stationSeen.set(sk, stationSeen.size);
     if (!groups.has(k)) {
       const warm = row.block !== "main";
       const core = !warm && !!CORE_STATION_LABEL[row.station];
-      groups.set(k, { warm, core, rank: core ? CORE_STATION_ORDER.indexOf(row.station) : 99, seen: groups.size,
-        label: row.station ? stationLabel(row.station) : String(row.name),
-        done: 0, partial: 0, missed: 0, secs: [], planSecs: 0, counted: false, reps: 0, repsPlanned: 0, steps: new Set() });
+      groups.set(k, { warm, core, rank: core ? CORE_STATION_ORDER.indexOf(row.station) : 99,
+        order: stationSeen.get(sk), step: row.station ? stepOf(row) : 0, seen: groups.size,
+        label: row.station ? String(row.name) + " (" + stationLabel(row.station) + ", step " + stepOf(row) + ")" : String(row.name),
+        done: 0, partial: 0, missed: 0, secs: [], planSecs: 0, counted: false, reps: 0, repsPlanned: 0 });
     }
     return groups.get(k);
   };
@@ -238,7 +263,6 @@ export function weekReport(todayIso = todayISODate()) {
       const g = groupFor(row);
       if (row.status === "done" || row.status === "partial") {
         g[row.status]++;
-        if (row.station && Number(row.step) > 0) g.steps.add(Number(row.step));
         if (row.driver === "reps" || Number(row.repsPlanned) > 0) {
           g.counted = true; g.reps += Number(row.repsCounted) || 0; g.repsPlanned += Number(row.repsPlanned) || 0;
         } else if (Number(row.plannedSecs) > 0) {
@@ -254,12 +278,12 @@ export function weekReport(todayIso = todayISODate()) {
        other move can change from round to round, so it is counted apart. */
     const main = rows.filter(x => x.block === "main");
     const known = new Map();
-    main.filter(x => x.station).forEach(x => { const k = groupKey(x), ei = Number(x.ei) || 0; if (!known.has(k) || ei < known.get(k).ei) known.set(k, { ei, row: x }); });
+    main.filter(x => x.station).forEach(x => { const k = stationKey(x), ei = Number(x.ei) || 0; if (!known.has(k) || ei < known.get(k).ei) known.set(k, { ei, row: x }); });
     Object.entries(r.expectedByRound || {}).forEach(([round, n]) => {
       const inRound = main.filter(x => String(x.round) === String(round));
       let missing = Math.max(0, (Number(n) || 0) - inRound.length);
       if (!missing) return;
-      const present = new Set(inRound.map(groupKey));
+      const present = new Set(inRound.map(stationKey));
       const lastEi = inRound.reduce((m, x) => Math.max(m, Number(x.ei) || 0), -1);
       const after = e => (e.ei > lastEi ? 0 : 1);
       [...known.entries()].filter(([k]) => !present.has(k))
@@ -276,18 +300,14 @@ export function weekReport(todayIso = todayISODate()) {
     }
   });
   const groupRow = g => {
-    let label = g.label;
-    if (g.core && g.steps.size) {
-      const st = [...g.steps].sort((a, b) => a - b);
-      label += st.length === 1 ? " (step " + st[0] + ")" : " (steps " + st[0] + "–" + st[st.length - 1] + ")";
-    }
+    const label = g.label;
     let note = "";
     if (g.counted && g.repsPlanned > 0) note = g.reps + " of " + g.repsPlanned + " reps";
     else if (g.secs.length) note = "best " + Math.round(Math.max(...g.secs)) + " s, avg "
       + Math.round(g.secs.reduce((a, b) => a + b, 0) / g.secs.length) + " s of " + g.planSecs;
     return { cells: [label, String(g.done), String(g.partial), String(g.missed)], note, label, warm: g.warm };
   };
-  const ordered = [...groups.values()].sort((a, b) => (a.warm - b.warm) || (a.rank - b.rank) || (a.seen - b.seen));
+  const ordered = [...groups.values()].sort((a, b) => (a.warm - b.warm) || (a.rank - b.rank) || (a.order - b.order) || (a.step - b.step) || (a.seen - b.seen));
   const moveRows = ordered.map(groupRow);
   const moveNotes = [];
   if (warmUnreached) moveNotes.push("Warm-up not reached: " + warmUnreached);
@@ -330,14 +350,20 @@ export function weekReport(todayIso = todayISODate()) {
     .sort((a, b) => (b[1].over + b[1].short) - (a[1].over + a[1].short))
     .map(([n, g]) => [n, String(g.over), String(g.short)]);
   const KIND = { morning: "Stretch", spa: "Recovery", recovery: "Recovery", main: "Training" };
-  const sittingTables = sittingTimes.filter(x => x.times.length).map(({ s, times }) => ({
+  /* F4 (14 Dec 2026): the Grown-up Zone folds each session to one line; a
+     session more than OPEN_OVER_MIN minutes over its plan — on the whole
+     minutes its line shows — starts open. */
+  const sittingTables = sittingTimes.filter(x => x.times.length).map(({ s, times }) => {
+    const planMin = sittingPlanSecs(s) ? mins(sittingPlanSecs(s)) : null, realMin = mins(sittingRealSecs(s));
+    return {
     title: reportDow(workoutDate([s])) + " · " + (KIND[s.sessionType] || "Training"),
-    planMin: sittingPlanSecs(s) ? mins(sittingPlanSecs(s)) : null, realMin: mins(sittingRealSecs(s)),
+    planMin, realMin, open: planMin != null && realMin - planMin > OPEN_OVER_MIN,
     rows: times.map(t => [t.name + (t.round > 1 ? " · R" + t.round : ""), t.plan != null ? clock(t.plan) : "—",
       t.real != null ? clock(t.real) : "—", t.real == null ? "start not saved" : t.plan == null ? "no plan saved"
         : t.over != null && t.over >= OVER_SECS ? t.why + " " + signed(t.over)
         : t.status === "partial" ? "short" : t.status === "skipped" ? "skipped" : "on plan"])
-  }));
+    };
+  });
 
   /* ---- steps, split check, Body Check and pain, her answers ---- */
   const stepRows = (loadStationSteps().log || [])

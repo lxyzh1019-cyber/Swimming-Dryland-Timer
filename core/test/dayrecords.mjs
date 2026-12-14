@@ -714,6 +714,14 @@ for (const c of CARE) {
   same(store.xpForSession(e1), store.XP_SHOWED_UP, "stretch: pays the show-up, 90");
   same(Number(e1.roundsPlanned) || 0, 0, "stretch: no rounds");
   same(recordFor(DAY), null, "stretch: not counted as the day's training");
+  /* F3 (14 Dec 2026): the stretch's finish line says "Morning stretch", never
+     the day's training title. */
+  {
+    const fv = finishVm(), line = (sscreen.sessionScreen(fv).match(/data-finish-summary="1">([^<]*)</) || [])[1] || "";
+    same(fv.finishTitle, "Morning stretch", "stretch finish: the title is Morning stretch");
+    ok(line.startsWith("Morning stretch · ") && / stretches/.test(line) && !line.includes(data.DAYS[DAY].title),
+       "stretch finish: the line reads Morning stretch · min · x of n stretches, not the day title: " + line);
+  }
   /* Item S (13 Dec 2026): the warm-up runs in round 1 only, so a row per
      move per round it runs in — 9 + 8 = 17, not 18. */
   const stretchRows = Array.from({ length: engine.morningRounds() }, (_, i) =>
