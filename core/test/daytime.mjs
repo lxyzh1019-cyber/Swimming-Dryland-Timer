@@ -121,8 +121,17 @@ same(engine.morningCircuits()[0].rounds, 2, "and the stretch circuit runs two ro
   ok(perRound(1).includes(warm) && !perRound(2).includes(warm), "the warm-up runs in round 1 only");
   same(perRound(1).length, data.MORNING.length, "round 1 runs every move");
   same(perRound(2).length, data.MORNING.length - 1, "round 2 runs every move but the warm-up");
-  const holds = [1, 2].reduce((a, r) => a + perRound(r).reduce((b, ex) => b + ex.work, 0), 0);
-  same(holds, 650, "the holds add up to 650 s");
+  /* F2 (14 Dec 2026): Band Shoulder Dislocates is counted — 8 slow reps a
+     round at 3.75 s a rep, the 30 s the clock gave it. The other moves' holds
+     are unchanged: 650 − 2 × 30 = 590 s; with the counted move, 650 s still. */
+  const band = data.MORNING.find(m => m.name === "Band Shoulder Dislocates");
+  ok(band && band.byReps && band.prescription.totalReps === 8 && band.prescription.secondsPerRep === 3.75 && band.dose === "8 slow reps",
+     "Band Shoulder Dislocates: 8 counted reps at a slow pace, not a clock");
+  ok([1, 2].every(r => perRound(r).includes(band)), "it is counted in both rounds");
+  ok(data.MORNING.filter(m => m.byReps).length === 1, "it is the stretch's only counted move");
+  const holds = [1, 2].reduce((a, r) => a + perRound(r).filter(ex => !ex.byReps).reduce((b, ex) => b + ex.work, 0), 0);
+  same(holds, 590, "the other moves' holds still add up to 590 s (650 − 2 × 30)");
+  same(holds + 2 * engine.workPlanSecs(band), 650, "with 8 reps × 3.75 s a round, the work is still 650 s");
   same(tvm.stretchMins(), 13, "the stretch card says 13 min");
   const est = engine.estimateSessionSecs(engine.morningCircuits()) + START;
   ok(est >= 760 && est <= 810, "the estimate is about 790 s (" + est + " s)");

@@ -50,6 +50,12 @@ Single working record for this repository. Updated by the main session at the en
 | 19 | R5 2026-10-01 | "Take a look at the new request, validate, and create the plan" (Splash-colour-prompt.md + Colour-combo-check.html: girls' colours, one button style, ripples/snow) | open | plan v1 → v2; 4 decisions answered (deep-rose chip, edge-colour ring, bright red with bigger words, make pulse show) |
 | 20 | R5 2026-10-01 | "only one PR, not 4" | done | plan v2: one build, exactly one PR per repo |
 | 21 | 2026-10-04 | Finished Sunday recovery shows as not done on every screen, and the finish screen says she "stopped partway" although she did every move | open — branch pushed, PR not opened | Plan v1; diagnosis: day record dropped care rows (0/0, dayComplete false), Today showed "Start Recovery", finish needed 100% of every clock; user: every screen looked wrong, she did every move; Today card must show a finished recovery day like any finished day |
+| 22 | 2026-12-14 | F1: weekly report rows use real exercise names, never station or category labels | done | `core/vm/report.js`; test in `core/test/report.mjs` |
+| 23 | 2026-12-14 | F2: Band Shoulder Dislocates is counted, not timed (8 reps, about 30 s) | done | 8 reps a round, both rounds; stretch stays 13 min |
+| 24 | 2026-12-14 | F3: the stretch finish screen says "Morning stretch" | done | `finishTitle`; finish line only |
+| 25 | 2026-12-14 | F4: Grown-up Zone session list is folded; over plan by more than 2 min starts open | done | native `<details>`; measured on the shown minutes |
+| 26 | 2026-12-14 | F5: rotate the physio move order day by day (data only) | done | `js/data.js` only; Yellow week covers each move 3 times or more |
+| 27 | 2026-12-14 | Browser check, iPad landscape and phone, screenshots | done | headless Chromium, both apps, 4 screens × 2 sizes; see the round below |
 
 ## Hotspot counter
 | Area / feature | Fix rounds | Recurrences | Regressions caused | Workarounds/exceptions | Last symptom | Rewrite-vs-repair reviewed? |
@@ -674,3 +680,23 @@ Approved by the owner on 13 Dec 2026, 20:05 Alberta time; plan Rev 2 approved 14
 - Decision during the build: Band Shoulder Dislocates dose reads "30 s · 8 slow reps" (the clock first: the smoke rule for a timed move with reps). `endedAt` added so start and end are on the same clock as the rows.
 - The reviewer flagged the two new moves and two removals as outside S; S names them, so they stay.
 - Open: share sheet with a file on her real iPad and phone (not provable headless); first full per-move report is the week after the merge (old records start at the second move).
+
+## Round 2026-12-14 — Report move names, counted band stretch, stretch finish title, folded sessions, physio order (owner's F1–F5)
+Approved by the owner on 14 Dec 2026, 12:45 Alberta time; plan v1 approved the same day (decisions 1–5 as recommended). Branch `claude/loving-curie-8grvxb` in both repos from main (swim ba0475e, skate 51f4362); `core/` identical; sw.js v47 → v48. Built in a cloud session (no hooks: rules v3.3.7 read by hand).
+
+| ID | Problem | Change | Proof |
+|---|---|---|---|
+| F1 | "Training moves" labelled rows by station or step group ("Front (step 1)", "Skips") | Rows grouped by station + step + move and labelled "<move> (<station>, step n)"; one row per step; not-reached counts stay station-level | `core/test/report.mjs`: no row label of any report table is a station, step-group or block label; a step up gives two adjacent rows; every station row reads move (station, step n); the file and the Grown-up Zone show the same labels |
+| F2 | Band Shoulder Dislocates ran on a 30 s clock | `driver: "reps"`, 8 reps at 3.75 s, dose "8 slow reps"; the stretch table reads counted moves in reps | `core/test/daytime.mjs`: 8 reps in both rounds, other holds 590 s, work still 650 s, card 13 min, estimate 760–810 s, a simulated run ends within 20 s of the card; `test/smoke.mjs`: within 1 min of 13 min; `core/test/report.mjs`: "8 of 8 reps" |
+| F3 | The stretch finish line showed the training title | `finishTitle` in `core/vm/session.js`, used by the finish summary line only | `core/test/dayrecords.mjs`: line starts "Morning stretch · ", no day title; `core/test/design.mjs` finish states unchanged |
+| F4 | About 280 open rows a week in "Each session, move by move" | One `<details>` per session; `open` when real − plan > 2 whole minutes | `core/test/report.mjs` 4b: 3 → 12 open; 3 → 5, 3 → 3 and no plan closed; 48 px line; repeat table outside the folds; none on her screen or in the file |
+| F5 | Yellow and Red days always dropped the same physio moves | Three round orders from the same three moves, set per day in `js/data.js` | `test/smoke.mjs`: each day's order per the owner's table at Green, first two at Yellow, first at Red; Yellow week count ≥ 3 per move; Tuesday none |
+
+- Test changes: `core/test/report.mjs` — the seed names a set step by that step's move, the expected labels follow F1, the old "(steps 1–2)" check became the two-row check; `core/test/daytime.mjs` — "holds add up to 650 s" became 590 s of holds plus the counted move; `test/smoke.mjs` — the week table takes each day's physio order; `test/rev9-day-baseline.json` re-frozen: only the physio station's first dose on Wed, Thu and Sat and those days' Yellow and Red seconds changed (Green the same to the second).
+- Decisions during the build (plan v1): brackets on every station row, warm-up rows too; 8 reps in each of the 2 rounds; "more than 2 min over" on the shown whole minutes; pull requests ready for review.
+- Effect to know: Yellow and Red day minutes on Wed, Thu and Sat follow the moves they now run (Yellow: Wed 933 → 1029 s, Thu 991 → 1057 s, Sat 898 → 994 s; Red: Wed 569 → 599 s, Thu 596 → 691 s, Sat 539 → 569 s).
+- One-time edge: a Wed, Thu or Sat training begun before the update and resumed after it runs its remaining rounds from the new order, so one physio move can repeat and one be missed that day.
+- Review pass (1 pass, independent agent; no bug, 2 risks, 7 nits). Fixed: the fold line no longer shows a row count; a missed round goes on the move of the latest round she ran; tests added for the warm-up two-row case, a week with old timed and new counted rows of the band move, the training and Sunday finish lines, and at least four step-1 examples checked; an unused export removed; wording in FEATURES.md. Accepted: a fold returns to its starting state on a redraw, as the Move Library folds do.
+- Proposals, not built: keep each session fold's open or closed state through a redraw; the "Steps" table still says "Front 1 → 2" (could name the two moves); the session header during the stretch still shows the day's training title.
+- Browser check (headless Chromium, iPad 1180×820 and phone 390×844, both apps, a week Dec 7–13 seeded through the app's own engine, no page errors): My week shows every training row by move name with no sideways scroll; the stretch table reads "8 of 8 reps"; the Grown-up Zone shows 13 folds of 48 px, only the over-plan Sunday open, and a tap opens a fold; the stretch finish line reads "Morning stretch · 13 min · 9 of 9 stretches"; Wednesday's Today list names the physio station by its new first move. No fault found.
+- Open: the real iPad and phone after the merge.

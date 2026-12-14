@@ -4817,17 +4817,26 @@ const PULL_S = { name: "Pull-Ups", dose: "4 + 3, 10 s between (best 7)" };
 const CALF_S = { name: "Single-Leg Calf Raise (slow)", dose: "4 each leg · up 3 s, hold 3 s, down" };
 const JUMPS_S = { name: "Streamline Vertical Jump (Streamline Jumps)", dose: "20 s, full effort", rounds: ["Streamline Vertical Jump (Streamline Jumps)", "Streamline Vertical Jump (Streamline Jumps)", "Squat Jumps"] };
 const SHOULDER_S = { name: "Band Shoulder External Rotation", dose: "12 each arm", rounds: ["Band Shoulder External Rotation", "Band Shoulder Internal Rotation", null] };
-const PHYSIO_S = { name: "Lateral Band Walk (Band Toe Walk Sideways)", dose: "20 steps (10 each way)",
-  rounds: ["Lateral Band Walk (Band Toe Walk Sideways)", "Scapular Wall Walk", "Split-Stance Pallof Press (figure 8)"],
-  doses: ["20 steps (10 each way)", "until tired (up to 60 s)", "5 × 10 s each side"] };
+/* F5 (owner, 14 Dec 2026): the physio station's round order, day by day —
+   the owner's table, written out. Tuesday has no physio station. */
+const PHYSIO_DOSE = {"Lateral Band Walk (Band Toe Walk Sideways)": "20 steps (10 each way)", "Scapular Wall Walk": "until tired (up to 60 s)", "Split-Stance Pallof Press (figure 8)": "5 × 10 s each side"};
+const PHYSIO_ORDER = {
+  monday    : ["Lateral Band Walk (Band Toe Walk Sideways)", "Scapular Wall Walk", "Split-Stance Pallof Press (figure 8)"],
+  wednesday : ["Scapular Wall Walk", "Split-Stance Pallof Press (figure 8)", "Lateral Band Walk (Band Toe Walk Sideways)"],
+  thursday  : ["Split-Stance Pallof Press (figure 8)", "Lateral Band Walk (Band Toe Walk Sideways)", "Scapular Wall Walk"],
+  friday    : ["Lateral Band Walk (Band Toe Walk Sideways)", "Scapular Wall Walk", "Split-Stance Pallof Press (figure 8)"],
+  saturday  : ["Scapular Wall Walk", "Split-Stance Pallof Press (figure 8)", "Lateral Band Walk (Band Toe Walk Sideways)"]
+};
+const PHYSIO_S = day => ({ name: PHYSIO_ORDER[day][0], dose: PHYSIO_DOSE[PHYSIO_ORDER[day][0]],
+  rounds: PHYSIO_ORDER[day], doses: PHYSIO_ORDER[day].map(n => PHYSIO_DOSE[n]) });
 const NORDIC_S = { name: "Nordic Hamstring Lower", dose: "3 slow lowers" };
 const WEEK = {
-  monday:    { warm: ["skips", "ninety", "balance"], main: [PULL_S, SHOULDER_S, "front", "sideplank", "twist", "hip", PHYSIO_S] },
+  monday:    { warm: ["skips", "ninety", "balance"], main: [PULL_S, SHOULDER_S, "front", "sideplank", "twist", "hip", PHYSIO_S("monday")] },
   tuesday:   { warm: ["side", "lunge", "landings"],  main: [CALF_S, "front", "sideplank", "twist", "hip", "back"] },
-  wednesday: { warm: ["skips", "ninety", "pogo"],    main: [JUMPS_S, PULL_S, "sideplank", "twist", "hip", "back", PHYSIO_S] },
-  thursday:  { warm: ["side", "lunge", "landings"],  main: [NORDIC_S, SHOULDER_S, "front", "sideplank", "twist", "back", PHYSIO_S] },
-  friday:    { warm: ["skips", "ninety", "balance"], main: [CALF_S, "front", "twist", "hip", "back", PHYSIO_S] },
-  saturday:  { warm: ["side", "lunge", "pogo"],      main: [JUMPS_S, PULL_S, "front", "sideplank", "hip", "back", PHYSIO_S] }
+  wednesday: { warm: ["skips", "ninety", "pogo"],    main: [JUMPS_S, PULL_S, "sideplank", "twist", "hip", "back", PHYSIO_S("wednesday")] },
+  thursday:  { warm: ["side", "lunge", "landings"],  main: [NORDIC_S, SHOULDER_S, "front", "sideplank", "twist", "back", PHYSIO_S("thursday")] },
+  friday:    { warm: ["skips", "ninety", "balance"], main: [CALF_S, "front", "twist", "hip", "back", PHYSIO_S("friday")] },
+  saturday:  { warm: ["side", "lunge", "pogo"],      main: [JUMPS_S, PULL_S, "front", "sideplank", "hip", "back", PHYSIO_S("saturday")] }
 };
 const PLAN_MINS = { monday: 24, tuesday: 21.5, wednesday: 22, thursday: 23, friday: 23, saturday: 22, sunday: 23 };
 const SUNDAY = ["Foam Roll Calves", "Foam Roll Quads (or Massage Gun)", "Foam Roll Glutes", "Foam Roll Upper Back (arms overhead)",
@@ -4891,6 +4900,37 @@ const SPORT_STRETCH = "Kneeling Shin Stretch (Kneeling Ankle Stretch)";
      "the morning stretch is the plan's nine moves, with this app's sport stretch (" + SPORT_STRETCH + ")");
   const mornMin = engine.estimateSessionSecs(engine.morningCircuits()) / 60;   // both rounds (item S, 13 Dec 2026)
   ok(Math.abs(mornMin - 13) <= 2, "the stretch is about 13 min (" + mornMin.toFixed(1) + ")");
+  /* F2 (owner, 14 Dec 2026): Band Shoulder Dislocates is counted — 8 slow
+     reps — and the stretch stays within 1 min of 13 min. */
+  {
+    const band = data.MORNING.find(e => e.name === "Band Shoulder Dislocates");
+    ok(band && band.byReps && band.dose === "8 slow reps" && band.prescription.totalReps === 8,
+       "Band Shoulder Dislocates is 8 counted reps (" + (band && band.dose) + ")");
+    ok(Math.abs(mornMin - 13) <= 1, "the stretch stays within 1 min of 13 min (" + mornMin.toFixed(1) + ")");
+  }
+  /* F5 (owner, 14 Dec 2026): on a Yellow day (2 rounds) and a Red day (1
+     round) the physio station runs the first rounds of that day's order, so a
+     Yellow week covers each physio move at least 3 times; Green runs all 3. */
+  {
+    const physioAt = (day, light) => {
+      const main = engine.assembleCircuits(day, light).find(c => c.block === "main");
+      const st = main.exercises.find(e => PHYSIO_ORDER[day].includes(e.name));
+      return Array.from({ length: main.rounds }, (_, r) => { const v = exAtRound(st, r + 1); return v ? v.name : null; });
+    };
+    const moves = [...new Set(Object.values(PHYSIO_ORDER).flat())];
+    ok(moves.length === 3, "the physio station has three moves");
+    const yellow = new Map(moves.map(n => [n, 0]));
+    Object.keys(PHYSIO_ORDER).forEach(day => {
+      const g = physioAt(day, "green"), y = physioAt(day, "yellow"), r = physioAt(day, "red");
+      ok(g.join(" | ") === PHYSIO_ORDER[day].join(" | "), day + ": Green runs the day's three physio moves in order: " + g.join(" | "));
+      ok(y.join(" | ") === PHYSIO_ORDER[day].slice(0, 2).join(" | "), day + ": Yellow runs the first two: " + y.join(" | "));
+      ok(r.join(" | ") === PHYSIO_ORDER[day].slice(0, 1).join(" | "), day + ": Red runs the first: " + r.join(" | "));
+      y.forEach(n => yellow.set(n, yellow.get(n) + 1));
+    });
+    moves.forEach(n => ok(yellow.get(n) >= 3, "a Yellow week runs " + n + " at least 3 times (" + yellow.get(n) + ")"));
+    ok(!engine.assembleCircuits("tuesday", "green").find(c => c.block === "main").exercises
+      .some(e => [e].concat(e.byRound || []).some(v => v && moves.includes(v.name))), "Tuesday has no physio station");
+  }
   // Decision 2A: Front step 5 is the plan's whole line — hollow hold, ball
   // between the feet, streamline arms, small kicks — so the station's tip and
   // watch-for ("ball must not drop", "the ball drops") are true at step 5 too.
@@ -4973,6 +5013,8 @@ const SPORT_STRETCH = "Kneeling Shin Stretch (Kneeling Ankle Stretch)";
      "Rev 9: the Drop Jump station step carries its search name");
   // Per day: session length, station keys and doses are the same as before the rename (frozen on main).
   // The seconds were re-frozen on 11 Dec 2026 (item 7: the estimate counts the steps between clocks); the keys and doses are unchanged.
+  // Re-frozen on 14 Dec 2026 (F5): Wed, Thu and Sat start the physio station on another of its three moves, so that
+  // station's first dose changed and the Yellow and Red minutes moved with the moves they now run; Green is the same to the second.
   localStorage.clear(); store.migrate();
   const fs = await import("node:fs");
   const before = JSON.parse(fs.readFileSync(new URL("./rev9-day-baseline.json", import.meta.url), "utf8"));

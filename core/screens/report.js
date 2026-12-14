@@ -41,6 +41,22 @@ function section(sec) {
 /* A short cell (a number, "3 of 4", "23 → 29") keeps to one line; a longer
    one wraps, so no table is wider than a phone. */
 
+/* ONE SESSION, FOLDED (F4, 14 Dec 2026): a week lists about 280 move rows, so
+   each session is one line — "Sun · Recovery · 23 → 32 min" — that opens its
+   move table on a tap. A session that ran over its plan starts open
+   (`open`, see weekReport). */
+function sittingFold(s) {
+  const line = s.title + " · " + (s.planMin != null ? s.planMin + " → " : "") + s.realMin + " min";
+  return `
+    <details data-report-sitting="1"${s.open ? " open" : ""} style="margin:0 0 8px;">
+      <summary style="min-height:48px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;background:var(--surface-2,#f3f6f9);border:1.5px solid var(--hairline,#dde3ea);border-radius:var(--radius-md,12px);cursor:pointer;font-weight:900;font-size:15px;color:var(--ink,#1d2730);">
+        <span>${esc(line)}</span>
+        <span aria-hidden="true" style="font-size:13px;font-weight:800;color:var(--ink-soft,#4a5560);">▾</span>
+      </summary>
+      <div style="margin-top:6px;">${table({ key: "sitting", head: ["Move", "Plan", "Real", "Why"], rows: s.rows })}</div>
+    </details>`;
+}
+
 /* The report's tables. `grownup` adds the per-sitting tables and the repeat
    list (R4); her screen and the file show the week's tables only. */
 export function reportTables(model, { grownup = false } = {}) {
@@ -49,9 +65,7 @@ export function reportTables(model, { grownup = false } = {}) {
   if (grownup) {
     html += section({ key: "repeats", ...model.grownup.repeats, empty: "No move ran over or fell short more than once." });
     html += `<h3 style="font-family:var(--font-display,inherit);font-size:17px;font-weight:700;margin:4px 0 6px;color:var(--ink,#1d2730);">Each session, move by move</h3>`
-      + (model.grownup.sittings.length ? model.grownup.sittings.map(s => section({
-        key: "sitting", title: s.title + " · " + (s.planMin != null ? s.planMin + " → " : "") + s.realMin + " min",
-        head: ["Move", "Plan", "Real", "Why"], rows: s.rows })).join("")
+      + (model.grownup.sittings.length ? model.grownup.sittings.map(sittingFold).join("")
         : `<div style="font-size:14px;font-weight:700;color:var(--ink-soft,#4a5560);">No sessions this week.</div>`);
   }
   return html;

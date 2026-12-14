@@ -444,7 +444,7 @@ function completeScreen(vm) {
       <div style="font-size:14px;font-weight:700;color:var(--ink);line-height:1.5;"><strong>Show this to a grown-up.</strong> In the Grown-up Zone they can free up space, and your progress for today is still saved — you can pick this session back up where you left it.</div>
     </div>` : ""}
     ${vm.leveledUp ? `<button type="button" data-action="openPrizeDraw" style="display:flex;align-items:center;gap:10px;${kidButton("primary", { big: true })}padding:0 26px;">🎁 Level up! Pick your prize</button>` : ""}
-    <div style="font-size:16px;font-weight:700;color:var(--ink-soft);" data-finish-summary="1">${vm.sessionDayTitle}${vm.explore ? "" : ` · ${vm.sessionMinutes} min`}${vm.showRoundsLine ? ` · ${vm.roundsLine}` : ""}${vm.careMovesLine ? ` · ${vm.careMovesLine}` : ""}${vm.xpLine ? ` · ⭐ ${escapeHtml(vm.xpLine)}` : ""}</div>
+    <div style="font-size:16px;font-weight:700;color:var(--ink-soft);" data-finish-summary="1">${vm.finishTitle != null ? vm.finishTitle : vm.sessionDayTitle}${vm.explore ? "" : ` · ${vm.sessionMinutes} min`}${vm.showRoundsLine ? ` · ${vm.roundsLine}` : ""}${vm.careMovesLine ? ` · ${vm.careMovesLine}` : ""}${vm.xpLine ? ` · ⭐ ${escapeHtml(vm.xpLine)}` : ""}</div>
     ${vm.paceNote ? `
     <div style="display:flex;align-items:flex-start;gap:9px;max-width:480px;text-align:left;border-radius:var(--radius-lg);padding:10px 14px;font-size:14px;font-weight:800;line-height:1.45;${
       vm.paceBand === "red" ? "background:var(--stop-wash);color:var(--stop-ink);"
