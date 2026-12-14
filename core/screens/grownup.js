@@ -34,6 +34,17 @@ const divider = (t) => `
     <span style="font-family:var(--font-display);font-weight:600;font-size:19px;color:var(--ink);white-space:nowrap;flex-shrink:0;">${t}</span>
     <div style="flex:1;height:1.5px;background:var(--hairline);"></div>
   </div>`;
+/* A FOLDING GROUP (G8, G9 — 14 Dec 2026): closed until a grown-up opens it;
+   the open ones are remembered (state.guOpen, by data-gu-fold) so a redraw
+   does not close them. The title is markup the caller wrote (entities). */
+const guFold = (vm, key, title, inner, { small = false } = {}) => `
+    <details data-gu-fold="${esc(key)}"${(vm.guOpen || {})[key] ? " open" : ""}>
+      <summary style="min-height:${small ? 52 : 56}px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;background:${small ? "var(--surface)" : "var(--surface-2)"};border:1.5px solid var(--hairline);border-radius:var(--radius-lg);cursor:pointer;list-style:none;">
+        <span style="font-family:${small ? "var(--font-ui)" : "var(--font-display)"};font-weight:${small ? 900 : 600};font-size:${small ? 15 : 19}px;color:var(--ink);">${title}</span>
+        <span aria-hidden="true" style="font-size:13px;font-weight:900;color:var(--ink-soft);">▾</span>
+      </summary>
+      <div style="display:flex;flex-direction:column;gap:14px;margin-top:12px;">${inner}</div>
+    </details>`;
 
 function flagsCard(a, scopeLabel) {
   return a.flags ? `
@@ -61,8 +72,8 @@ function stopsCard(a, scopeLabel) {
       </div>`).join("")}
   </div>` : `
   <div style="display:flex;align-items:center;gap:10px;background:var(--mint-wash);border-radius:var(--radius-xl);padding:13px 18px;">
-    <span style="font-size:17px;">🔴</span>
-    <span style="font-size:14px;font-weight:800;color:var(--mint-ink);">No stop-rule events · ${esc(scopeLabel)} — the stop rule wasn't needed. ✓</span>
+    <span style="font-size:17px;">✅</span>
+    <span style="font-size:14px;font-weight:800;color:var(--mint-ink);">No stop-rule events · ${esc(scopeLabel)} — the stop rule wasn't needed.</span>
   </div>`;
 }
 
@@ -203,54 +214,75 @@ function splitCheckCard(c) {
       </div>`);
 }
 
+/* ONE SUMMARY LINE (G1): icon, label, value; the label sits above the value
+   on a phone and beside it on an iPad. A line that needs a look is in the
+   warning ink; one that opens a tab is a button. */
+const ovLine = (l) => {
+  const inner = `
+          <span style="font-size:16px;flex-shrink:0;width:24px;" aria-hidden="true">${l.icon}</span>
+          <span style="flex:1;min-width:0;display:flex;flex-wrap:wrap;column-gap:10px;row-gap:2px;align-items:baseline;">
+            <span style="flex:0 0 170px;font-size:13px;font-weight:900;color:var(--ink-soft);text-transform:uppercase;letter-spacing:var(--ls-label);">${esc(l.label)}</span>
+            <span style="flex:1 1 220px;font-size:15px;font-weight:800;color:${l.warn ? "var(--sun-ink)" : "var(--ink)"};line-height:1.35;">${esc(l.value)}${l.tab ? " ›" : ""}</span>
+          </span>`;
+  const row = "display:flex;gap:8px;align-items:baseline;padding:9px 0;border-top:1.5px solid var(--hairline);";
+  return l.tab
+    ? `<button type="button" data-action="setGuTab" data-arg="${esc(l.tab)}" data-ov-line="${esc(l.key || l.label)}" style="${row}width:100%;min-height:48px;background:none;border-left:none;border-right:none;border-bottom:none;text-align:left;cursor:pointer;font-family:inherit;color:inherit;">${inner}</button>`
+    : `<div data-ov-line="${esc(l.key || l.label)}" style="${row}">${inner}</div>`;
+};
+
+/* OVERVIEW (owner, 14 Dec 2026: G1, G5, G7). A summary only: one status line,
+   the four tiles, what needs a grown-up now, one line for each part of last
+   week's report, and the coach's read. Every table is on the Weekly report
+   tab, every chart on Analytics. */
 function overviewTab(vm) {
   const a = vm.analytics;
+  const ov = vm.overview || { needs: [], brief: [] };
+  const m = vm.report ? vm.report.model : null;
+  const allClear = !a.hasStops && !a.flags;
+  const status = allClear ? `
+  <div data-ov-status="clear" style="display:flex;align-items:center;gap:10px;background:var(--mint-wash);border-radius:var(--radius-xl);padding:13px 18px;">
+    <span style="font-size:17px;">✅</span>
+    <span style="font-size:15px;font-weight:800;color:var(--mint-ink);">All clear ${esc(vm.scopeLabel.toLowerCase())} — no stop-rule events, nothing to flag.</span>
+  </div>` : `<div data-ov-status="flags" style="display:flex;flex-direction:column;gap:14px;">${a.hasStops ? stopsCard(a, vm.scopeLabel) : ""}${flagsCard(a, vm.scopeLabel)}</div>`;
+  const tile = (bg, ink, big, label) => `
+      <div style="background:${bg};border-radius:var(--radius-lg);padding:14px 8px;text-align:center;">
+        <div style="font-family:var(--font-display);font-size:26px;font-weight:600;color:${ink};line-height:1;">${big}</div>
+        <div style="font-size:13px;font-weight:900;color:${ink};letter-spacing:var(--ls-label);text-transform:uppercase;margin-top:5px;">${label}</div>
+      </div>`;
+  const ro = a.readinessOutcome || [];
   return `
   <div style="display:flex;flex-direction:column;gap:14px;">
-    ${flagsCard(a, vm.scopeLabel)}
-    ${stopsCard(a, vm.scopeLabel)}
-    ${stillTightCard(a, vm.scopeLabel)}
-    <div style="background:var(--surface);border:2px solid var(--aqua-light);border-radius:var(--radius-xl);padding:16px 18px;box-shadow:var(--shadow-soft);">
-      ${secTitle("Messages from training 📣")}
-      ${vm.guAlerts.map(ga => `
-        <div style="${ga.rowStyle}">
-          <span style="font-size:18px;line-height:1;flex-shrink:0;">${esc(ga.icon)}</span>
-          <span style="font-size:14px;font-weight:700;color:var(--ink);line-height:1.4;">${esc(ga.text)}</span>
-        </div>`).join("")}
+    ${status}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;">
+      ${tile("var(--surface-2)", "var(--ink)", a.sessions + "/" + a.scheduled, "Sessions done")}
+      ${tile("var(--aqua-wash)", "var(--aqua-ink)", a.adherence + "%", "Adherence")}
+      ${tile("var(--mint-wash)", "var(--mint-ink)", a.totalMins, "Total minutes")}
+      ${tile("var(--surface-2)", "var(--ink)", a.avgMins, "Avg min/session")}
     </div>
-    <div style="${vm.guStatsGrid}">
-      <div style="background:var(--aqua-wash);border-radius:var(--radius-lg);padding:16px;text-align:center;">
-        <div style="font-family:var(--font-display);font-size:28px;font-weight:600;color:var(--aqua-ink);line-height:1;">${a.adherence}%</div>
-        <div style="font-size:13px;font-weight:900;color:var(--aqua-ink);letter-spacing:var(--ls-label);text-transform:uppercase;margin-top:5px;">Adherence · ${esc(vm.scopeLabel)}</div>
+    <div data-ov-needs="1">${card(`
+      ${secTitle("Needs you")}
+      <div style="margin-top:8px;">
+        ${ov.needs.length ? ov.needs.map(ovLine).join("") : `<div style="font-size:15px;font-weight:700;color:var(--ink-soft);padding-top:4px;">Nothing waiting.</div>`}
+      </div>`)}</div>
+    ${m ? `<div data-ov-brief="1">${card(`
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        ${secTitle("Last week · " + esc(m.range.label))}
+        <button type="button" data-action="setGuTab" data-arg="report" style="${kidButton("neutral", { minH: 48, px: 15 })}padding:0 16px;">Full report ›</button>
       </div>
-      <div style="background:var(--surface-2);border-radius:var(--radius-lg);padding:16px;text-align:center;">
-        <div style="font-family:var(--font-display);font-size:28px;font-weight:600;color:var(--ink);line-height:1;">${a.sessions}/${a.scheduled}</div>
-        <div style="font-size:13px;font-weight:900;color:var(--ink-soft);letter-spacing:var(--ls-label);text-transform:uppercase;margin-top:5px;">Sessions done</div>
-      </div>
-      <div style="background:var(--mint-wash);border-radius:var(--radius-lg);padding:16px;text-align:center;">
-        <div style="font-family:var(--font-display);font-size:28px;font-weight:600;color:var(--mint-ink);line-height:1;">${a.avgMins}</div>
-        <div style="font-size:13px;font-weight:900;color:var(--mint-ink);letter-spacing:var(--ls-label);text-transform:uppercase;margin-top:5px;">Avg min/session</div>
-      </div>
-      <div style="background:var(--surface-2);border-radius:var(--radius-lg);padding:16px;text-align:center;">
-        <div style="font-family:var(--font-display);font-size:28px;font-weight:600;color:var(--ink);line-height:1;">${a.totalMins}</div>
-        <div style="font-size:13px;font-weight:900;color:var(--ink-soft);letter-spacing:var(--ls-label);text-transform:uppercase;margin-top:5px;">Total minutes</div>
-      </div>
-    </div>
-    ${readinessCard(a, vm.scopeLabel, false)}
-    ${weeklyReportCard(vm)}
-    <div style="background:var(--aqua-wash);border-radius:var(--radius-xl);padding:16px 18px;display:flex;gap:12px;align-items:flex-start;">
-      <span style="font-size:22px;flex-shrink:0;">🧑‍🏫</span>
-      <div>
-        <div style="font-weight:900;font-size:13px;color:var(--aqua-ink);text-transform:uppercase;letter-spacing:var(--ls-label);">Coach's read</div>
-        <div style="font-size:15px;font-weight:700;color:var(--ink);line-height:1.5;margin-top:3px;">${esc(a.read)}</div>
-      </div>
-    </div>
+      <div style="margin-top:8px;">${ov.brief.map(ovLine).join("")}</div>`)}</div>` : ""}
     ${card(`
-      ${secTitle("Standing rules")}
-      <div style="margin-top:10px;">
-      ${vm.standingRules.map(sr => `<div style="padding:8px 0;border-bottom:1px solid var(--hairline);font-size:15px;color:var(--ink);line-height:1.4;">${sr}</div>`).join("")}
+      ${secTitle("Coach's read · " + esc(vm.scopeLabel))}
+      <div style="margin-top:8px;">
+        ${ovLine({ key: "read", icon: "🧑‍🏫", label: "Read", value: a.read })}
+        ${ovLine({ key: "check", icon: "🚦", label: "Body Check", value: ro.length ? ro.map(x => x.light + " " + x.ratio).join(" · ") : "No Body Checks yet", tab: "analytics" })}
       </div>`)}
   </div>`;
+}
+
+/* WEEKLY REPORT TAB (G3): the whole report, every table as it was on the
+   Overview, with the parent email it goes to. */
+function reportTab(vm) {
+  return `<div style="display:flex;flex-direction:column;gap:14px;">${weeklyReportCard(vm)}</div>`;
 }
 
 /* FORM CHECK › FORCE-LINE CHECK (round 16 PR 3). The move, the filming and
@@ -380,6 +412,7 @@ function analyticsTab(vm) {
     </div>
     <div style="font-size:13px;font-weight:700;color:var(--ink-soft);margin-top:-6px;">${esc(a.periodCovered)}</div>
 
+    ${guFold(vm, "an-glance", "📊 At a glance", `
     ${card(`
       ${secTitle("At a glance · " + vm.scopeLabel)}
       <div style="font-size:13px;color:var(--ink-soft);margin:4px 0 12px;line-height:1.3;">Every number here answers to the period toggle above.</div>
@@ -417,11 +450,13 @@ function analyticsTab(vm) {
       <div style="font-size:13px;font-weight:700;color:var(--ink-soft);line-height:1.45;margin-top:12px;background:var(--surface-2);border-radius:12px;padding:9px 12px;">${esc(a.isSheTrying.note)}</div>
       <div style="font-size:13px;font-weight:800;color:var(--sun-ink);line-height:1.45;margin-top:8px;background:var(--sun-wash);border-radius:12px;padding:9px 12px;">⚠️ ${escapeHtml(a.isSheTrying.caveat)}</div>`)}
 
-    ${divider("🚨 Safety &amp; flags")}
+    `)}
+    ${guFold(vm, "an-safety", "🚨 Safety &amp; flags", `
     ${flagsCard(a, vm.scopeLabel)}
     ${stopsCard(a, vm.scopeLabel)}
 
-    ${divider("📅 Consistency &amp; load")}
+    `)}
+    ${guFold(vm, "an-load", "📅 Consistency &amp; load", `
     <div style="${vm.grid2}">
       ${card(`
         ${secTitle("Consistency")}
@@ -539,7 +574,9 @@ function analyticsTab(vm) {
         </div>` : `<div style="font-size:14px;font-weight:800;color:var(--mint-ink);">No blocks getting cut. ✓</div>`}`)}
     </div>
 
-    ${divider("⭐ Quality &amp; readiness")}
+    `)}
+    ${guFold(vm, "an-quality", "⭐ Quality &amp; readiness", `
+    ${stillTightCard(a, vm.scopeLabel)}
     ${readinessCard(a, vm.scopeLabel, true)}
     ${loadCard(a, vm.scopeLabel, true)}
     ${overrideCard(a, vm.scopeLabel)}
@@ -600,7 +637,8 @@ function analyticsTab(vm) {
         </div>`)}
     </div>
 
-    ${divider("🧠 Focus &amp; learning")}
+    `)}
+    ${guFold(vm, "an-focus", "🧠 Focus &amp; learning", `
     ${a.byWeekday ? card(`
       ${secTitle("By weekday")}
       <div style="font-size:13px;color:var(--ink-soft);margin:4px 0 14px;line-height:1.3;">Each day has a training topic. Which days land, and how she feels on them.</div>
@@ -654,6 +692,8 @@ function analyticsTab(vm) {
         <div style="font-size:13px;font-weight:800;color:var(--ink-soft);margin-top:3px;">Quiz XP banked today: ${a.quizBudget.todayXp} / ${a.quizBudget.dailyCap}</div>
       </div>`)}
 
+    `)}
+    ${guFold(vm, "an-coach", "🧑‍🏫 Coach's read &amp; next step", `
     <div style="${vm.grid2}">
       <div style="background:var(--aqua-wash);border-radius:var(--radius-xl);padding:16px 18px;display:flex;gap:12px;align-items:flex-start;">
         <span style="font-size:22px;flex-shrink:0;">🧑‍🏫</span>
@@ -670,6 +710,7 @@ function analyticsTab(vm) {
         </div>
       </div>
     </div>
+    `)}
   </div>`;
 }
 
@@ -683,25 +724,21 @@ function libraryTab(vm) {
         <span>${esc(g.label)}</span>
         <span style="font-size:13px;font-weight:800;color:var(--ink-soft);">${esc(g.countLabel)} ▾</span>
       </summary>
-    <div style="${vm.libGrid}margin-top:12px;">
-      ${g.moves.map(lib => `
-        <div style="background:var(--surface);border:1.5px solid var(--hairline);border-radius:var(--radius-xl);box-shadow:var(--shadow-soft);overflow:hidden;display:flex;flex-direction:column;">
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+      ${g.moves.map(lib => guFold(vm, "lib-" + g.block + "-" + lib.name, `${esc(lib.name)} <span style="font-family:var(--font-hand);font-weight:400;font-size:15px;color:var(--aqua-ink);margin-left:6px;">${esc(lib.dose)}</span>`, `
+        <div style="background:var(--surface);border:1.5px solid var(--hairline);border-radius:var(--radius-xl);box-shadow:var(--shadow-soft);overflow:hidden;display:flex;flex-direction:column;" data-lib-move="1">
           <div style="width:100%;height:180px;position:relative;overflow:hidden;background:linear-gradient(165deg,var(--aqua-wash),var(--bg-deep));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;">
             <span style="font-size:44px;" aria-hidden="true">${EMOJI.sport}</span>
             <span style="font-size:13px;font-weight:800;color:var(--aqua-ink);">Demo photo coming soon</span>
             ${imgWithFallbacks([...photoSources(lib.photoUrl), ...photoSources(lib.photoFallbackUrl)].map(esc), `loading="lazy" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;"`)}
           </div>
           <div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
-            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
-              <div style="font-weight:900;font-size:16px;color:var(--ink);">${esc(lib.name)}</div>
-              <div style="font-family:var(--font-hand);font-size:15px;color:var(--aqua-ink);flex-shrink:0;">${esc(lib.dose)}</div>
-            </div>
             <a href="${esc(lib.videoUrl)}" target="_blank" rel="noopener" style="align-self:flex-start;min-height:48px;box-sizing:border-box;display:flex;align-items:center;gap:6px;text-decoration:none;background:var(--aqua-wash);color:var(--aqua-ink);font-weight:900;font-size:13px;border-radius:var(--radius-pill);padding:7px 14px;">▶ Watch the move</a>
             ${lib.cue ? `<div style="font-size:13px;color:var(--ink);line-height:1.4;"><span style="font-weight:900;color:var(--aqua-ink);">Cue · </span>${esc(lib.cue)}</div>` : ""}
             ${lib.parentWatch ? `<div style="font-size:13px;color:var(--ink);line-height:1.4;"><span style="font-weight:900;color:var(--sun-ink);">👀 Watch for · </span>${esc(lib.parentWatch)}${lib.fix ? ` <span style="color:var(--ink-soft);">🔧 ${esc(lib.fix)}</span>` : ""}</div>` : ""}
             ${lib.transfer ? `<div style="font-size:13px;color:var(--ink);line-height:1.4;"><span style="font-weight:900;color:var(--sea-ink);">${esc(COPY.transferHeading)} · </span>${esc(lib.transfer)}</div>` : ""}
           </div>
-        </div>`).join("")}
+        </div>`, { small: true })).join("")}
     </div>
     </details>`).join("")}
   </div>`;
@@ -932,6 +969,11 @@ function coachingTab(vm) {
       </div>
       <button type="button" data-action="saveTrackerWeek" style="margin-top:12px;${kidButton("primary", { minH: 48, px: 15 })}padding:0 20px;">Save week ${esc(c.trackerWeek)}</button>`)}
     ${card(`
+      ${secTitle("Standing rules")}
+      <div style="margin-top:10px;" data-standing-rules="1">
+      ${vm.standingRules.map(sr => `<div style="padding:8px 0;border-bottom:1px solid var(--hairline);font-size:15px;color:var(--ink);line-height:1.4;">${sr}</div>`).join("")}
+      </div>`)}
+    ${card(`
       ${secTitle("Engagement system · this week")}
       <div style="font-size:13px;color:var(--ink-soft);margin:4px 0 12px;line-height:1.3;">One shared game per week keeps a grown-up genuinely in it.</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
@@ -966,9 +1008,12 @@ export function grownupScreen(vm) {
   if (!vm.grownupUnlocked) return lockedZone();
   return `
     <div style="flex:1;min-width:0;padding:24px 26px;overflow-y:auto;box-sizing:border-box;">
-      <div style="font-family:var(--font-display);font-weight:600;font-size:32px;color:var(--ink);margin-bottom:18px;">Grown-up Zone 🧑</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:18px;flex-wrap:wrap;">
+        <div style="font-family:var(--font-display);font-weight:600;font-size:32px;color:var(--ink);">Grown-up Zone 🧑</div>
+        <span data-app-version-chip="1" style="font-size:13px;font-weight:900;color:var(--ink-soft);background:var(--surface-2);border-radius:var(--radius-pill);padding:6px 12px;letter-spacing:var(--ls-label);">${vm.appVersionShort ? "APP " + esc(vm.appVersionShort) : "APP VERSION NOT KNOWN YET"}</span>
+      </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
-        <div style="display:flex;background:var(--surface-2);border-radius:var(--radius-pill);padding:4px;gap:4px;overflow-x:auto;scrollbar-width:none;" data-tab-scroll="1">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,auto));flex:1 1 auto;max-width:100%;background:var(--surface-2);border-radius:28px;padding:4px;gap:4px;" data-tab-scroll="1">
           ${vm.tabs.map(t => `<button type="button" data-action="setGuTab" data-arg="${esc(t.key)}" style="${t.style}">${esc(t.label)}</button>`).join("")}
         </div>
         ${(tab === "overview" || tab === "analytics") ? `
@@ -980,6 +1025,7 @@ export function grownupScreen(vm) {
         </div>` : ""}
       </div>
       ${tab === "overview" ? overviewTab(vm)
+        : tab === "report" ? reportTab(vm)
         : tab === "analytics" ? analyticsTab(vm)
         : tab === "formcheck" ? formCheckTab(vm)
         : tab === "coaching" ? coachingTab(vm)

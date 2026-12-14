@@ -143,8 +143,13 @@ let tightSecs = 0, looseSecs = 0;
   const zoneMoves = menu.filter(ex => ex.area === asked1.area && !ex.openEnded).length;
   ok(a.stillTight.some(t => t.label === zoneLabel && new RegExp("1 recovery day · " + (2 * zoneMoves) + " extra rounds").test(t.note)),
      "the row names the zone, the day and the extra rounds: " + JSON.stringify(a.stillTight.find(t => t.label === zoneLabel)));
-  const html = gscreen.grownupScreen({ ...gvm.buildGrownupVM({ gsScope: "week", grownupTab: "overview", isWide: true }), grownupUnlocked: true });
-  ok(/Still tight after recovery/.test(html), "the card shows on Overview");
+  /* The Overview is a summary since 14 Dec 2026 (G1): it names the spot under
+     "Needs you", and the card with every row is on Analytics. */
+  const ovVm = gvm.buildGrownupVM({ gsScope: "week", grownupTab: "overview", isWide: true });
+  ok(ovVm.overview.needs.some(n => n.label === "Still tight" && n.value.startsWith(zoneLabel) && n.tab === "analytics"),
+     "Overview: Needs you names the spot and opens Analytics");
+  const html = gscreen.grownupScreen({ ...gvm.buildGrownupVM({ gsScope: "week", grownupTab: "analytics", isWide: true }), grownupUnlocked: true });
+  ok(/Still tight after recovery/.test(html), "the card shows on Analytics");
 }
 
 // 9. Sunday's Body Check shows the Recovery card — never "Full 3 rounds".

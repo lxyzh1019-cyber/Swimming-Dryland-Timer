@@ -91,7 +91,71 @@ const ROUND_LINES_SHOWN = 10;
 
 const alertRow = (tone) => "display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;margin-top:8px;background:" + (tone === "stop" ? "color-mix(in srgb, var(--stop) 9%, #fff)" : "var(--sun-wash)") + ";";
 
+/* THE OVERVIEW IS A SUMMARY (owner, 14 Dec 2026: G1, G7). One line for each
+   part of last week's report, in the report's own order, and a "Needs you"
+   list; every table stays whole on the Weekly report tab. The lines are
+   added up from the report's own rows, so the two can never disagree. */
+const ofPair = v => { const x = String(v || "").match(/(\d+) of (\d+)/); return x ? [Number(x[1]), Number(x[2])] : [0, 0]; };
+const numOf = v => Number(String(v || "").trim().split(" ")[0]) || 0;
+
+export function reportBrief(model) {
+  if (!model) return [];
+  const sec = k => model.sections.find(x => x.key === k) || { rows: [] };
+  const holds = sec("stretch").rows.reduce((a, r) => { const [x, y] = ofPair(r[2]); return [a[0] + x, a[1] + y]; }, [0, 0]);
+  const moves = sec("moves").rows.reduce((a, r) => [a[0] + numOf(r[1]), a[1] + numOf(r[2]), a[2] + numOf(r[3])], [0, 0, 0]);
+  const care = sec("recovery").rows;
+  const careDone = care.reduce((a, r) => { const [x, y] = ofPair(r[1]); return [a[0] + x, a[1] + y]; }, [0, 0]);
+  const careTight = care.filter(r => r[2] && r[2] !== "No" && r[2] !== "—").length;
+  const careExtra = care.reduce((a, r) => a + numOf(r[3]), 0);
+  const over = sec("over").rows, repeats = model.grownup.repeats.rows;
+  const steps = sec("steps").rows, split = sec("split").rows, body = sec("body").rows, answers = sec("answers").rows;
+  const pain = String(model.summary[4] || "").replace(/^Pain stop:\s*/, "");
+  return [
+    { key: "days", icon: "📅", label: "Days",
+      value: model.sessionDays + " of 7 sessions · " + model.stretchDays + " of 6 stretches · " + model.weekPlanMin + " → " + model.weekRealMin + " min" },
+    { key: "time", icon: "⏱", label: "Time vs plan", warn: over.length > 0 || repeats.length > 0,
+      value: (over.length ? over[0][0] + " " + over[0][1] + " (" + String(over[0][2]).toLowerCase() + ")"
+        + (over.length > 1 ? " · " + (over.length - 1) + " more over plan" : "") : "Every move on plan")
+        + " · " + (repeats.length ? repeats.length + " ran over or short more than once" : "none more than once") },
+    { key: "stretch", icon: "🧘", label: "Stretch", warn: holds[0] < holds[1],
+      value: holds[1] ? holds[0] + " of " + holds[1] + " full holds" : "No stretch saved" },
+    { key: "moves", icon: "💪", label: "Training", warn: moves[1] + moves[2] > 0,
+      value: moves[0] + " done · " + moves[1] + " short · " + moves[2] + " missed" },
+    { key: "recovery", icon: "🛁", label: "Recovery", warn: careTight > 0,
+      value: careDone[1] ? careDone[0] + " of " + careDone[1] + " · " + careTight + " still tight · " + careExtra + " extra round" + (careExtra === 1 ? "" : "s") : "No recovery saved" },
+    { key: "steps", icon: "🪜", label: "Steps",
+      value: steps.length ? steps.length + " change" + (steps.length === 1 ? "" : "s") + " · last: " + steps[steps.length - 1].join(" ") : "No changes" },
+    { key: "split", icon: "📏", label: "Split check",
+      value: split.length ? split.map(r => r[0] + " " + r.slice(1).join(" / ") + " cm").join(" · ") : "Not measured" },
+    { key: "body", icon: "🩹", label: "Body Check & pain", warn: pain !== "none" && pain !== "",
+      value: (body.length ? body.length + " note" + (body.length === 1 ? "" : "s") : "Nothing to note") + " · pain stop: " + (pain || "none") },
+    { key: "answers", icon: "💬", label: "Her answers",
+      value: answers.length ? answers.map(r => r[0] + ": " + r[1]).join(" · ") : "None given" }
+  ];
+}
+
+/* What a grown-up should act on now. The split check shows only on Friday and
+   Saturday (G7), and not once Saturday's is saved. */
+export function overviewNeeds(vm, dayKey = edmontonDayKey(), todayIso = todayISODate()) {
+  const out = [];
+  const c = vm.coaching || {};
+  if (c.stepAsks) out.push({ icon: "🙋", label: "Step-up asks", value: c.stepAsks + " waiting", tab: "coaching", warn: true });
+  const last = c.splitCheck && c.splitCheck.last;
+  if (dayKey === "friday") out.push({ icon: "📏", label: "Split check", value: "Tomorrow, after the morning stretch", tab: "coaching" });
+  if (dayKey === "saturday" && !(last && String(last.iso).slice(0, 10) === todayIso))
+    out.push({ icon: "📏", label: "Split check", value: "Today, after the morning stretch", tab: "coaching", warn: true });
+  ((vm.analytics && vm.analytics.stillTight) || []).forEach(t =>
+    out.push({ icon: "🔸", label: "Still tight", value: t.label + " · " + t.note, tab: "analytics", warn: true }));
+  return out;
+}
+
 export function buildGrownupVM(state) {
+  const vm = buildGrownupVMBase(state);
+  if (vm.guTab === "overview") vm.overview = { needs: overviewNeeds(vm), brief: vm.report ? reportBrief(vm.report.model) : [] };
+  return vm;
+}
+
+function buildGrownupVMBase(state) {
   const scope = state.gsScope || "week";
   /* ONE "MONTH" EVERYWHERE: the calendar month, the same window Progress
      uses. It was 30 days on the tiles, 28 in the grid and 4 trailing weeks in
@@ -124,7 +188,7 @@ export function buildGrownupVM(state) {
 
   /* ---- tabs / scope chrome ---- */
   const gu = state.grownupTab || "overview";
-  const tabStyle = (active) => "flex-shrink:0;min-height:48px;padding:0 16px;border:none;border-radius:var(--radius-pill);font-weight:900;font-size:15px;cursor:pointer;font-family:inherit;"
+  const tabStyle = (active) => "flex-shrink:0;min-height:48px;padding:0 12px;white-space:nowrap;border:none;border-radius:var(--radius-pill);font-weight:900;font-size:15px;cursor:pointer;font-family:inherit;"
     + (active ? "background:var(--btn-primary-bg,var(--aqua));color:var(--btn-primary-text,#fff);box-shadow:" + PICKED_RING + ";" : "background:transparent;color:var(--ink-soft);");
   /* The chosen tab or period: the main colour with the 3px picked ring (R5;
      the cyan glow it had was swim's colour in both apps). */
@@ -914,6 +978,7 @@ export function buildGrownupVM(state) {
     guTab: gu,
     tabs: [
       { key: "overview", label: "Overview", style: tabStyle(gu === "overview") },
+      { key: "report", label: "Weekly report", style: tabStyle(gu === "report") },
       { key: "analytics", label: "Analytics", style: tabStyle(gu === "analytics") },
       { key: "coaching", label: "Coaching", style: tabStyle(gu === "coaching") },
       { key: "formcheck", label: "Form Check", style: tabStyle(gu === "formcheck") },
@@ -927,10 +992,14 @@ export function buildGrownupVM(state) {
     ],
     guStatsGrid: "display:grid;grid-template-columns:" + (state.isWide ? "repeat(4,1fr)" : "1fr 1fr") + ";gap:12px;",
     grid2: "display:grid;grid-template-columns:" + (state.isWide ? "1fr 1fr" : "1fr") + ";gap:14px;",
-    libGrid: "display:grid;grid-template-columns:" + (state.isWide ? "repeat(2,1fr)" : "1fr") + ";gap:14px;",
 
     // The release this device runs: the service-worker cache name (see readAppVersion in core/main.js).
     appVersion: state.appVersion || "",
+    /* "v48" from the cache name "splash-v48" (G2): beside the title on every tab. */
+    appVersionShort: ((String(state.appVersion || "").match(/v\d+$/) || [""])[0]),
+    /* Folds the grown-up opened (Analytics groups, Move Library moves), kept
+       across redraws so a period switch or a save does not close them (G8, G9). */
+    guOpen: state.guOpen || {},
     analytics: {
       indicators, isSheTrying, periodCovered,
       flags: flags.length ? flags : null,
@@ -960,7 +1029,7 @@ export function buildGrownupVM(state) {
     /* The Overview's Weekly report card (round 16 PR 2; R2–R5 13 Dec 2026):
        the same report model her "My week" shows, read-only here, and the
        parent email her fallback mail goes to. Only she sends it. */
-    report: gu === "overview" ? (() => {
+    report: (gu === "overview" || gu === "report") ? (() => {
       const model = weekReport(todayIso);
       return { model, rangeLabel: model.range.label,
         email: settings.parentEmail || "", emailNote: state.parentEmailNote || "", emailNoteOk: !!state.parentEmailNoteOk };

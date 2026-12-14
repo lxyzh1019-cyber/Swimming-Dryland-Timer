@@ -187,8 +187,14 @@ const hasSend = html => /data-action="openMyWeek"/.test(html);
   const opened = [];
   main.opener.openUrl = url => { opened.push(url); };
   const body = url => decodeURIComponent(url.split("&body=")[1]);
-  const card = gvm.buildGrownupVM({ grownupTab: "overview", gsScope: "week", isWide: true });
-  ok(card.report && card.report.model.subject.startsWith("Weekly report — Robin — "), "the Overview has the Weekly report card");
+  /* The whole report is on its own tab since 14 Dec 2026 (G3); the Overview
+     keeps one line for each of its parts and a button to it (G1). */
+  const ovw = gvm.buildGrownupVM({ grownupTab: "overview", gsScope: "week", isWide: true });
+  const ovHtml = gscreen.grownupScreen({ ...ovw, grownupUnlocked: true });
+  ok(!/data-report-tables="1"/.test(ovHtml) && /data-ov-brief="1"/.test(ovHtml) && /data-action="setGuTab" data-arg="report"/.test(ovHtml),
+     "the Overview has no report tables, only its summary lines and a button to the Weekly report");
+  const card = gvm.buildGrownupVM({ grownupTab: "report", gsScope: "week", isWide: true });
+  ok(card.report && card.report.model.subject.startsWith("Weekly report — Robin — "), "the Weekly report tab has the Weekly report card");
   const gHtml = gscreen.grownupScreen({ ...card, grownupUnlocked: true });
   ok(!/data-action="emailReport"/.test(gHtml) && /data-input="parentEmail"/.test(gHtml) && /data-action="saveParentEmail"/.test(gHtml),
      "with the parent email field and its Save, and no Email it (R2: only she sends)");
