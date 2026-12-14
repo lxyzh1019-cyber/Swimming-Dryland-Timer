@@ -55,7 +55,7 @@ Single working record for this repository. Updated by the main session at the en
 | 24 | 2026-12-14 | F3: the stretch finish screen says "Morning stretch" | done | `finishTitle`; finish line only |
 | 25 | 2026-12-14 | F4: Grown-up Zone session list is folded; over plan by more than 2 min starts open | done | native `<details>`; measured on the shown minutes |
 | 26 | 2026-12-14 | F5: rotate the physio move order day by day (data only) | done | `js/data.js` only; Yellow week covers each move 3 times or more |
-| 27 | 2026-12-14 | Browser check, iPad landscape and phone, screenshots | open | see the round below |
+| 27 | 2026-12-14 | Browser check, iPad landscape and phone, screenshots | done | headless Chromium, both apps, 4 screens × 2 sizes; see the round below |
 
 ## Hotspot counter
 | Area / feature | Fix rounds | Recurrences | Regressions caused | Workarounds/exceptions | Last symptom | Rewrite-vs-repair reviewed? |
@@ -698,4 +698,5 @@ Approved by the owner on 14 Dec 2026, 12:45 Alberta time; plan v1 approved the s
 - One-time edge: a Wed, Thu or Sat training begun before the update and resumed after it runs its remaining rounds from the new order, so one physio move can repeat and one be missed that day.
 - Review pass (1 pass, independent agent; no bug, 2 risks, 7 nits). Fixed: the fold line no longer shows a row count; a missed round goes on the move of the latest round she ran; tests added for the warm-up two-row case, a week with old timed and new counted rows of the band move, the training and Sunday finish lines, and at least four step-1 examples checked; an unused export removed; wording in FEATURES.md. Accepted: a fold returns to its starting state on a redraw, as the Move Library folds do.
 - Proposals, not built: keep each session fold's open or closed state through a redraw; the "Steps" table still says "Front 1 → 2" (could name the two moves); the session header during the stretch still shows the day's training title.
-- Open: browser check on iPad landscape and phone (My week names, folded sessions, stretch finish line, Wednesday physio order).
+- Browser check (headless Chromium, iPad 1180×820 and phone 390×844, both apps, a week Dec 7–13 seeded through the app's own engine, no page errors): My week shows every training row by move name with no sideways scroll; the stretch table reads "8 of 8 reps"; the Grown-up Zone shows 13 folds of 48 px, only the over-plan Sunday open, and a tap opens a fold; the stretch finish line reads "Morning stretch · 13 min · 9 of 9 stretches"; Wednesday's Today list names the physio station by its new first move. No fault found.
+- Open: the real iPad and phone after the merge.
