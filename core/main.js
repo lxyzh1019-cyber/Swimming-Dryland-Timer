@@ -42,7 +42,8 @@ import { loadGate, saveGate, loadLadderRungs, saveLadderRungs, loadTracker, save
 
 export const state = {
   nav: "today",                 // 'today' | 'progress' | 'grownup'
-  grownupTab: "overview",       // 'overview' | 'analytics' | 'library' | 'settings' | 'coaching'
+  grownupTab: "overview",       // 'overview' | 'report' | 'analytics' | 'coaching' | 'formcheck' | 'library' | 'settings'
+  guOpen: {},                   // Grown-up folds left open (data-gu-fold key → true), kept across redraws
   gateAsk: null,                // the pending grown-up action, or null
   gateError: "",                // "that's not it" after a wrong answer
   gatePayload: null,            // the argument the pending action was called with
@@ -1321,6 +1322,16 @@ root.addEventListener("scroll", e => {
   const t = e.target;
   if (!state.myWeek || state.myWeek.atEnd || !t || !t.dataset || t.dataset.myWeekScroll === undefined) return;
   if (t.scrollTop + t.clientHeight >= t.scrollHeight - 24) dispatch("myWeekAtEnd");
+}, true);
+
+/* A Grown-up fold (Analytics group, Move Library move) remembers being opened,
+   so the next redraw — a period switch, a save — draws it open again. Only
+   remembered, never drawn here: no redraw, which would swallow the tap. The
+   toggle event does not bubble, hence the capture. */
+root.addEventListener("toggle", e => {
+  const t = e.target;
+  if (!t || !t.dataset || t.dataset.guFold === undefined) return;
+  state.guOpen = { ...(state.guOpen || {}), [t.dataset.guFold]: !!t.open };
 }, true);
 
 root.addEventListener("click", e => {

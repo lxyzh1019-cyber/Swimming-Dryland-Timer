@@ -12,7 +12,7 @@
    against today's plan. Runs against BOTH apps' content: nothing below names
    a move — names and labels come from the plan's own tables.
    ============================================================ */
-import { store, data, engine, outcome, util, sport, pinClock } from "./harness.mjs";
+import { store, data, engine, outcome, util, sport, pinClock, gvm } from "./harness.mjs";
 import { exAtRound } from "../plan.js";
 const rep = await import(new URL("../vm/report.js", import.meta.url).href);
 const repScreen = await import(new URL("../screens/report.js", import.meta.url).href);
@@ -681,6 +681,38 @@ localStorage.clear(); store.migrate();
   ok(store.exportProfileData().data[store.SETTINGS_KEY].parentEmail === "dad@example.com", "the parent email is backed up with the settings");
   ok(store.DEFAULT_SETTINGS.parentEmail === "", "and is empty until a grown-up enters it");
 }
+/* =========================================================================
+   THE OVERVIEW'S LINES (14 Dec 2026, G1): one line for each part of the
+   report, added up from the report's own rows — so the Overview can never say
+   something the Weekly report tab does not.
+   ========================================================================= */
+{
+  const B = gvm.reportBrief(R);
+  ok(B.map(l => l.key).join() === "days,time,stretch,moves,recovery,steps,split,body,answers",
+     "one line per report part, in the report's order: " + B.map(l => l.key).join());
+  const line = k => B.find(l => l.key === k).value;
+  ok(line("days") === R.sessionDays + " of 7 sessions · " + R.stretchDays + " of 6 stretches · " + R.weekPlanMin + " → " + R.weekRealMin + " min",
+     "Days: the My days footer: " + line("days"));
+  const mv = sec(R, "moves").rows.reduce((a, r) => [a[0] + Number(r[1]), a[1] + Number(r[2]), a[2] + Number(r[3])], [0, 0, 0]);
+  ok(line("moves") === mv[0] + " done · " + mv[1] + " short · " + mv[2] + " missed", "Training: the move table's columns added up: " + line("moves"));
+  const of = v => (String(v).match(/(\d+) of (\d+)/) || [0, 0, 0]).slice(1).map(Number);
+  const holds = sec(R, "stretch").rows.reduce((a, r) => [a[0] + of(r[2])[0], a[1] + of(r[2])[1]], [0, 0]);
+  ok(holds[1] > 0 && line("stretch") === holds[0] + " of " + holds[1] + " full holds", "Stretch: the full-holds column added up: " + line("stretch"));
+  const over = sec(R, "over").rows;
+  ok(over.length ? line("time").startsWith(over[0][0] + " " + over[0][1]) : line("time").startsWith("Every move on plan"),
+     "Time vs plan: the top row of Where the time went: " + line("time"));
+  ok(/more than once/.test(line("time")), "and says whether a move ran over or short more than once");
+  ok(line("steps") === (sec(R, "steps").rows.length ? sec(R, "steps").rows.length + " change" + (sec(R, "steps").rows.length === 1 ? "" : "s") + " · last: " + sec(R, "steps").rows.slice(-1)[0].join(" ") : "No changes"),
+     "Steps: the step log's count and its last change: " + line("steps"));
+  ok(/pain stop: /.test(line("body")), "Body Check & pain: notes and the pain stop: " + line("body"));
+  // An empty week says so on every line.
+  const E = gvm.reportBrief(rep.weekReport("2026-06-08"));
+  const eLine = k => E.find(l => l.key === k).value;
+  ok(eLine("stretch") === "No stretch saved" && eLine("split") === "Not measured" && eLine("answers") === "None given"
+     && eLine("steps") === "No changes" && eLine("time").startsWith("Every move on plan") && E.every(l => !l.warn),
+     "an empty week: every line says nothing was saved, none in the warning ink");
+}
+
 localStorage.clear(); store.migrate();
 
 console.log(`✓ weekly report passed (${passed} assertions)`);

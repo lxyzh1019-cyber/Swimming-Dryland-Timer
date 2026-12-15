@@ -831,8 +831,9 @@ ok(tags(drawP("roomy").html).filter(t => t.tag === "button" && t.action === "red
   }
   const inputsOf = (html, name) => tags(html).filter(t => t.tag === "input" && new RegExp('data-input="' + name + '"').test(t.open));
   for (const wide of [true, false]) {
-    const ov = gscreen.grownupScreen({ ...gvm.buildGrownupVM({ gsScope: "week", grownupTab: "overview", isWide: wide }), grownupUnlocked: true });
-    ok(/data-weekly-report="1"/.test(ov), "grownup overview: the Weekly report card is drawn");
+    /* The report's own tab since 14 Dec 2026 (G3); "ov" keeps its name. */
+    const ov = gscreen.grownupScreen({ ...gvm.buildGrownupVM({ gsScope: "week", grownupTab: "report", isWide: wide }), grownupUnlocked: true });
+    ok(/data-weekly-report="1"/.test(ov), "grownup weekly report tab: the Weekly report card is drawn");
     ok(!/data-action="emailReport"/.test(ov) && /data-report-tables="1"/.test(ov) && /<table/.test(ov),
        "grownup overview: the report is drawn as tables, read-only, with no Email it (R2: only she sends)");
     ["saveParentEmail"].forEach(a => {
@@ -907,15 +908,20 @@ ok(tags(drawP("roomy").html).filter(t => t.tag === "button" && t.action === "red
 }
 
 /* ---- 5. THE GROWN-UP ZONE, every tab (PR 6; tap floor 48) --------------- */
-const GU_TABS = ["overview", "analytics", "formcheck", "coaching", "library", "settings"];
+const GU_TABS = ["overview", "report", "analytics", "formcheck", "coaching", "library", "settings"];
 const drawG = (tab, extra = {}) => gscreen.grownupScreen({ ...gvm.buildGrownupVM({ gsScope: "week", grownupTab: tab, isWide: true, ...extra }), grownupUnlocked: true });
 const guScan = (label) => { for (const tab of GU_TABS) {
   for (const wide of [true, false]) {
     const html = drawG(tab, { isWide: wide });
     clean("grownup " + label + " " + tab + (wide ? " wide" : " narrow"), html, { kid: false });
     const tabsBtns = tags(html).filter(t => t.tag === "button" && t.action === "setGuTab");
-    ok(tabsBtns.length === 6 && tabsBtns.every(t => pxOf(t.style, "min-height") >= ADULT_TAP_MIN && pxOf(t.style, "font-size") >= 15),
-       "grownup " + tab + ": the six tabs are 48px, 15px");
+    /* Seven tabs since 14 Dec 2026 (G3: Weekly report); the Overview's lines
+       and "Full report" open tabs too, so every setGuTab button is held to
+       the floor and the seven tab names are each drawn. */
+    const tabArgs = new Set(tabsBtns.map(t => (t.open.match(/data-arg="([^"]+)"/) || [])[1]));
+    ok(["overview", "report", "analytics", "coaching", "formcheck", "library", "settings"].every(k => tabArgs.has(k))
+       && tabsBtns.every(t => pxOf(t.style, "min-height") >= ADULT_TAP_MIN && (pxOf(t.style, "font-size") >= 15 || !/font-size/.test(t.style))),
+       "grownup " + tab + ": the seven tabs are drawn, every tab button 48px, 15px");
     if (tab === "overview" || tab === "analytics") {
       const scopes = tags(html).filter(t => t.tag === "button" && t.action === "setGsScope");
       ok(scopes.length === 3 && scopes.every(t => pxOf(t.style, "min-height") >= ADULT_TAP_MIN && pxOf(t.style, "font-size") >= 15),

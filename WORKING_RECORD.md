@@ -700,3 +700,21 @@ Approved by the owner on 14 Dec 2026, 12:45 Alberta time; plan v1 approved the s
 - Proposals, not built: keep each session fold's open or closed state through a redraw; the "Steps" table still says "Front 1 → 2" (could name the two moves); the session header during the stretch still shows the day's training title.
 - Browser check (headless Chromium, iPad 1180×820 and phone 390×844, both apps, a week Dec 7–13 seeded through the app's own engine, no page errors): My week shows every training row by move name with no sideways scroll; the stretch table reads "8 of 8 reps"; the Grown-up Zone shows 13 folds of 48 px, only the over-plan Sunday open, and a tap opens a fold; the stretch finish line reads "Morning stretch · 13 min · 9 of 9 stretches"; Wednesday's Today list names the physio station by its new first move. No fault found.
 - Open: the real iPad and phone after the merge.
+
+## Round 2026-12-14 — Grown-up Zone layout (owner's G1–G9)
+Owner (14 Dec): "the overview is too much details … I cannot find the version numbers … recheck the adult zone for the proper layout"; then "keep the information that I asked before, but in an efficient way … the detail exercise table does not belong to summary/overview". Two renders shown (a throwaway copy, not in the repo); the second approved: "approve, Weekly Repot is ok" (G1–G9, tab name Weekly report). Branch `claude/grownup-layout` in both repos; `core/` identical; sw.js swim v48 → v49, skate v42 → v43. Built in a claude.ai session (no hooks: rules v3.3.7 read by hand).
+
+| ID | Problem | Fix | Proof |
+|---|---|---|---|
+| G1 | Overview held the whole weekly report (swim, a week of data: 4,783 px, 1,049 words on the iPad; 8,206 px on a phone) | Summary only: status, 4 tiles, Needs you, one line per report part, coach's read | `core/test/grownup.mjs`; `core/test/report.mjs` (lines added up from the report rows); browser: 1,153 px iPad, 1,870 px phone |
+| G2 | Version only as the last line of Settings | "APP v49" beside the title on every tab | grownup.mjs; browser: v49 / v43 |
+| G3 | — | Weekly report tab: every table, the sessions, the parent email | grownup.mjs; interaction.mjs; design.mjs (floor on the new tab) |
+| G4 | Standing rules on the Overview | End of Coaching, word for word | grownup.mjs |
+| G5 | 🔴 on "No stop-rule events"; ✅ on the warning colour | ✅ on green; the "Nothing to flag" row is not drawn (the all-clear line says it) | grownup.mjs |
+| G6 | Phone hid 3 of 6 tabs off the edge | Tabs in a wrapping grid | grownup.mjs; browser phone |
+| G7 | — | Split check in Needs you on Friday and Saturday only, gone once saved | grownup.mjs (every weekday) |
+| G8 | Analytics ~4,100 px, 25 sections | Six closed folding groups; an opened one stays open across a period switch | grownup.mjs; browser: open, switch to Month, still open |
+| G9 | Move Library ~7,700 px | One line per move (swim 91, skate 89); a move opens to its card | grownup.mjs; browser: 2,901 px with one move open |
+
+- Test changes: `core/test/tight.mjs` (the still-tight card is checked on Analytics; the Overview's Needs you names the spot), `core/test/interaction.mjs` and `core/test/design.mjs` (the report card is on the Weekly report tab; seven tabs; every tab button at the 48 px floor).
+- Kept: every number the old Overview showed is on the Overview as a line or tile, or on the Weekly report / Analytics tab; `guAlerts` stays in the VM (the flags), drawn by the flags card.
