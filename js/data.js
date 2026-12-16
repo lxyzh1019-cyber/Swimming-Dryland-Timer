@@ -341,7 +341,7 @@ export const INTENT_WORDS = ["FAST", "LOCK", "PUSH", "HOLD", "DRIVE"];
    session runs that step (warm-up round 1 one step lower).
    ============================================================ */
 export const WARMUP_ROUNDS = 2;
-export const STATION_CHANGE = 10;   // seconds after every main-set station, and between rounds
+export const STATION_CHANGE = 10;   // seconds after every main-set station (between rounds: the round-rest setting, 15 s, since R-A)
 
 /* A day lists a station by key; `base` is the dose, the same at every step. */
 const ST = (station, base) => ({ station, base });
@@ -459,7 +459,7 @@ const PULL = X({ name: "Pull-Ups", block: "main", driver: "reps", leadInSeconds:
   dose: "7 a round, one group or two", roundDose: "7 a round, one group or two",
   roundTip: "All 7 in one go, or 4, rest 10 s, then 3. Tap Done at 7.",
   cue: "Overhand grip from a dead hang; chin over the bar, no swing.",
-  parentWatch: "Kicking, swinging or half reps", fix: "Count clean reps only; rest, then set 2",
+  parentWatch: "Kicking, swinging or half reps", fix: "Count clean reps only; rest 10 s if needed, then finish the round",
   transfer: "Pull strength for the catch" });
 const CALF = X({ name: "Single-Leg Calf Raise (slow)", block: "main", driver: "reps",
   prescription: { reps: 4, sides: 2, sideWord: "leg", tempo: [3, 3, 1] }, tempoWords: ["Up", "Hold", "Down"],
@@ -734,7 +734,6 @@ export function needsSetup(ex) {
 
 /* Re-exported from util so the constant has exactly one definition. */
 export { SIDE_SWITCH_BUFFER } from "../core/util.js";
-export const ROUND_REST = 25;   // flat all weeks (settings can override)
 
 /* ============================================================
    SPLASH DESIGN DATA — journey ranks, lore, prizes, readiness.
@@ -858,11 +857,11 @@ export const KID_COACHING = {
   "90/90 Hip Switch (hands on the floor)": { cue: "Drop both knees to the other side; tall chest." },
   /* P-B (16 Dec 2026): the round tip made these tips long; the card keeps a
      short form (the session screen shows the full tip). */
-  "90/90 Hip Switch (no hands)": { cue: "Knees drop together; tall chest." },
-  "90/90 Hip Switch (lean forward)": { cue: "Knees drop together; tall chest." },
-  "90/90 Hip Switch with Knee Turn-In": { cue: "Knees drop together; tall chest." },
-  "90/90 Hip Switch to Stand (no hands)": { cue: "Knees drop together; tall chest." },
-  "Pull-Ups": { cue: "Dead hang; chin over the bar; no swing." },
+  "90/90 Hip Switch (no hands)": { cue: "Tall chest, knees drop together" },
+  "90/90 Hip Switch (lean forward)": { cue: "Tall chest, knees drop together" },
+  "90/90 Hip Switch with Knee Turn-In": { cue: "Tall chest, knees drop together" },
+  "90/90 Hip Switch to Stand (no hands)": { cue: "Tall chest, knees drop together" },
+  "Pull-Ups": { cue: "Overhand grip from a dead hang; chin over the bar, no swing." },
   "Dead Bug Hold with a Ball Squeeze": { cue: "Hold still; squeeze the ball hard; no arm or leg moves." },
   "Kneeling Side Plank": { cue: "Hips in a straight line; bottle on the top hip." },
   "Half-Kneeling Pallof Press": { cue: "Push the hands out and hold; hands on the tape line." },

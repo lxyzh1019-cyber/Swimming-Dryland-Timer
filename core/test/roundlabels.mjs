@@ -10,6 +10,7 @@
         10 s station change), the warm-up and the morning stretch (were 25 s).
         A saved 25 s moves to 15 once; a value a grown-up chose stays. */
 import { engine, store, data, tvm, runSession, pinClock } from "./harness.mjs";
+import { roundsRun } from "../vm/today.js";
 
 let passed = 0;
 const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); passed++; };
@@ -39,6 +40,8 @@ const PULL = /^Pull-Ups$/, CALF = /^Single-Leg Calf Raise/, NINETY = /^90\/90 Hi
   ok(!e.setRest, "P-B: no 10 s between the groups — her choice");
   same(e.roundDose, p.totalReps + " a round, one group or two", "P-B: Pull-Ups' round line");
   same(data.doseLines(e).big, String(p.totalReps), "P-B: the ring says the round's number");
+  same(data.doseLines(e).sub, p.totalReps + " reps a round", "P-B: the line under the ring says it is a round");
+  same(data.spokenDose(e), p.totalReps + " reps", "P-B: the coach says the round's number");
   ok(/in one go, or \d, rest 10 s, then \d\. Tap Done at \d\./.test(e.cue), "P-B: the tip says one group or two: " + e.cue);
   const rounds = c.rounds;
   same(data.roundDoseLine(e, rounds), e.roundDose + " · " + p.totalReps * rounds + " today", "P-B: the list line names today's total");
@@ -51,6 +54,7 @@ const PULL = /^Pull-Ups$/, CALF = /^Single-Leg Calf Raise/, NINETY = /^90\/90 Hi
   same(data.doseLines(e).big, p.totalReps + " (" + p.reps + " each leg)", "P-B: the ring says the round's number");
   ok(/rest up to 10 s between legs/.test(e.cue), "P-B: the calf tip says so");
   same(engine.segmentGapsSecs(e, p), 10, "P-B: the estimate counts the 10 s before the other leg");
+  ok(/3-3-1 tempo/.test(data.doseLines(e).full), "P-B: the calf's long line keeps its tempo: " + data.doseLines(e).full);
 }
 {
   const day = dayOf(NINETY);
@@ -76,11 +80,29 @@ const PULL = /^Pull-Ups$/, CALF = /^Single-Leg Calf Raise/, NINETY = /^90\/90 Hi
   const vm = tvm.buildTodayVM({ selectedDay: "monday", expanded: {}, isWide: true });
   const texts = vm.blocks.flatMap(b => b.moves.map(m => m.text));
   const pull = texts.find(t => /^Pull-Ups · /.test(t));
-  ok(pull && / a round, one group or two · \d+ today$/.test(pull), "P-B: Today says " + pull);
+  const pullEx = find("monday", PULL).e, pullN = data.exPrescription(pullEx).totalReps;
+  same(pull, "Pull-Ups · " + pullN + " a round, one group or two · " + pullN * 3 + " today", "P-B: Today's Pull-Ups line (green day, 3 rounds)");
   const ninety = texts.find(t => /^90\/90 /.test(t));
   ok(ninety && /12 a round \(6 each way\) · 24 today$/.test(ninety), "P-B: Today says " + ninety);
   ok(texts.filter(t => / today$/.test(t)).length === 2, "P-B: only these moves say 'today' on Monday");
   unpin();
+  // Tuesday: the calf raise.
+  const unpin2 = pinClock("2026-12-22T23:00:00Z");
+  const tv = tvm.buildTodayVM({ selectedDay: "tuesday", expanded: {}, isWide: true });
+  const calfLine = tv.blocks.flatMap(b => b.moves.map(m => m.text)).find(t => CALF.test(t));
+  const calfP = data.exPrescription(find("tuesday", CALF).e);
+  same(calfLine, find("tuesday", CALF).e.name + " · " + calfP.totalReps + " a round (" + calfP.reps + " each leg) · " + calfP.totalReps * 3 + " today",
+       "P-B: Today's calf line (green day, 3 rounds)");
+  unpin2();
+}
+{
+  // A yellow or red day counts only the rounds it runs (red: one main round).
+  for (const [light, want] of [["green", 3], ["yellow", 2], ["red", 1]]) {
+    const c = engine.assembleCircuits("monday", light).find(x => x.block === "main");
+    const e = c.exercises.find(x => PULL.test(x.name)); const n = data.exPrescription(e).totalReps;
+    same(roundsRun(c, e), want, "P-B: a " + light + " Monday runs Pull-Ups in " + want + " round(s)");
+    same(data.roundDoseLine(e, roundsRun(c, e)), e.roundDose + " · " + n * want + " today", "P-B: a " + light + " day says " + n * want + " today");
+  }
 }
 
 /* ---- P-B in the runner ----------------------------------------------- */
@@ -144,7 +166,6 @@ const PULL = /^Pull-Ups$/, CALF = /^Single-Leg Calf Raise/, NINETY = /^90\/90 Hi
   let rests = [], cur = null;
   await runSession({ dayKey: dayOf(PULL), light: "green", seed: () => store.updateSettings({ roundRestSeconds: 15 }) }, { onTick: (ms, s) => {
     answer(s);
-    const main = s.currentCircuit ? s.currentCircuit.block === "main" : true;
     if (s.phase === "roundRest") { cur = (cur || 0) + 1; }
     else if (cur != null) { rests.push(cur); cur = null; }
   } });

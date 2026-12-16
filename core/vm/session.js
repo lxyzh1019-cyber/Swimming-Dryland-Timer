@@ -907,6 +907,8 @@ export function buildSessionVM(state) {
       : sess.announceResolver ? "▶ Go"
       // During a move's lead-in a tap starts the move — it does not end it.
       : sess.leadIn ? "▶ Go"
+      // P-B: in the calf's pause before the other leg, a tap starts that leg.
+      : sess.phase === "sideswitch" && sess.currentEx && sess.currentEx.sideRest ? "▶ Go"
       : "✓ Done — Next",
 
     // prompts

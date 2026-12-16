@@ -20,7 +20,7 @@ import { settings, loadSessions, loadJourney, levelFromXp, morningPays, reportSe
    re-derive completion, rounds, minutes, XP or the streak from a session row. */
 import { dayRecords, scheduleStreak, STREAK_WORK_FRACTION, moveReviewLegend } from "../outcome.js";
 import { edmontonDayKey, edmontonWeekDates, edmontonWeekISODates, todayISODate, plural, kidButton, reportWeek } from "../util.js";
-import { assembleCircuits, estimateSessionSecs, planResume, dayPlanState, morningCircuits, morningRounds, circuitsForParts, SESSION_START_SECS, tightExtraPlan } from "../engine.js";
+import { assembleCircuits, estimateSessionSecs, planResume, dayPlanState, morningCircuits, morningRounds, circuitsForParts, SESSION_START_SECS, tightExtraPlan, roundNumber } from "../engine.js";
 import { workoutDate } from "../outcome.js";
 import { MORNING_RULES, MORNING } from "../data.js";
 
@@ -80,7 +80,7 @@ export function sittingMins(circuits) {
 export function roundsRun(circuit, ex) {
   const n = (circuit && circuit.rounds) || 1;
   let k = 0;
-  for (let r = 1; r <= n; r++) if (exAtRound(ex, r)) k++;
+  for (let r = 1; r <= n; r++) if (exAtRound(ex, roundNumber(circuit, r))) k++;
   return k;
 }
 

@@ -585,18 +585,19 @@ export function doseLines(ex) {
      ("6", "10 (5 each leg)") and its round line in the lists. */
   if (ex && ex.roundDose) {
     const each = p.sides > 1 && !p.sideReps ? " (" + p.reps + " each " + p.sideWord + ")" : "";
-    return { big: p.totalReps + each, sub: p.totalReps + " " + (p.unit || "reps") + " a round", full: [ex.roundDose, note].filter(Boolean).join(" \u00b7 "), short: ex.roundDose };
+    return { big: p.totalReps + each, sub: p.totalReps + " " + (p.unit || "reps") + " a round", full: [ex.roundDose, d.cadence, note].filter(Boolean).join(" \u00b7 "), short: ex.roundDose };
   }
   return { big, sub, full, short };
 }
 
-/* The list line for a move counted per round: its round line and, when it
-   runs in more than one round today, the day's total ("· 18 today"). */
+/* The list line for a move counted per round: its round line and the day's
+   total for the rounds it runs today ("· 18 today"; a red day's one round:
+   "· 6 today"). */
 export function roundDoseLine(ex, rounds) {
   const p = exPrescription(ex);
   if (!ex || !ex.roundDose || !p) return null;
   const n = Math.max(1, Math.floor(Number(rounds) || 1));
-  return n > 1 ? ex.roundDose + " \u00b7 " + (p.totalReps * n) + " today" : ex.roundDose;
+  return ex.roundDose + " \u00b7 " + (p.totalReps * n) + " today";
 }
 
 /* WHAT THE COACH SAYS. Built from the same parts as the screen, so the two
