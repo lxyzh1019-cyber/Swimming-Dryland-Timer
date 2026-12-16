@@ -432,7 +432,9 @@ export const FORCE_MOVES = [
 const W = {
   skips:    ST("skips",    { block: "warmup", driver: "time", work: 30, dose: "10 m there and back · 30 s" }),
   side:     ST("side",     { block: "warmup", driver: "time", work: 30, dose: "10 m each way · 30 s" }),
-  ninety:   ST("ninety",   { block: "warmup", driver: "reps", prescription: { reps: 6, sides: 2 }, dose: "6 each way" }),
+  // P-B (owner, 16 Dec 2026): one count of 12, side to side.
+  ninety:   ST("ninety",   { block: "warmup", driver: "reps", prescription: { reps: 12 }, dose: "12 a round (6 each way)",
+    roundDose: "12 a round (6 each way)", roundTip: "Switch side to side, 12 in all; one go, or rest 10 s after 6." }),
   lunge:    ST("lunge",    { block: "warmup", driver: "reps", prescription: { reps: 4, sides: 2 }, dose: "4 each side" }),
   balance:  ST("balance",  { block: "warmup", driver: "time", work: 30, eachSide: true, dose: "15 s each leg" }),
   landings: ST("landings", { block: "warmup", driver: "reps", prescription: { reps: 5, holdSeconds: 2 }, dose: "5, hold 2 s" }),
@@ -451,14 +453,20 @@ const C = {
 
 /* ---- power stations (counted; a reminder clock of the station's length) ---- */
 const PULL = X({ name: "Pull-Ups", block: "main", driver: "reps", leadInSeconds: 5, setup: true,
-  prescription: { sets: 2, reps: 4, setReps: [4, 3] }, setRest: 10, remindSecs: 40, change: STATION_CHANGE,
-  dose: "4 + 3, 10 s between (best 7)",
+  /* P-B (owner, 16 Dec 2026): 7 a round, in one group or two, her choice;
+     one count of 7, the Done wait covers a rest in the middle. */
+  prescription: { reps: 7 }, remindSecs: 40, change: STATION_CHANGE,
+  dose: "7 a round, one group or two", roundDose: "7 a round, one group or two",
+  roundTip: "All 7 in one go, or 4, rest 10 s, then 3. Tap Done at 7.",
   cue: "Overhand grip from a dead hang; chin over the bar, no swing.",
   parentWatch: "Kicking, swinging or half reps", fix: "Count clean reps only; rest, then set 2",
   transfer: "Pull strength for the catch" });
 const CALF = X({ name: "Single-Leg Calf Raise (slow)", block: "main", driver: "reps",
   prescription: { reps: 4, sides: 2, sideWord: "leg", tempo: [3, 3, 1] }, tempoWords: ["Up", "Hold", "Down"],
-  remindSecs: 70, change: STATION_CHANGE, dose: "4 each leg · up 3 s, hold 3 s, down", area: 15,
+  remindSecs: 70, change: STATION_CHANGE,
+  // P-B (owner, 16 Dec 2026): the round's number in the lists; the pause before the other leg is hers, up to 10 s.
+  roundDose: "8 a round (4 each leg)", sideRest: 10,
+  roundTip: "Straight to the other leg, or rest up to 10 s between legs.", dose: "4 each leg · up 3 s, hold 3 s, down", area: 15,
   cue: "On the edge of a step, one hand on the wall, backpack on; heel below the step, up 3 s, hold 3 s at the top, down.",
   parentWatch: "The heel drops fast or the ankle rolls out", fix: "Hand on the wall; lighter backpack",
   transfer: "A strong push-off from the wall" });
@@ -848,6 +856,13 @@ export const KID_COACHING = {
   /* Round 16 (Rev 8): the short card form of a long tip from the plan file;
      the session screen shows the full tip. */
   "90/90 Hip Switch (hands on the floor)": { cue: "Drop both knees to the other side; tall chest." },
+  /* P-B (16 Dec 2026): the round tip made these tips long; the card keeps a
+     short form (the session screen shows the full tip). */
+  "90/90 Hip Switch (no hands)": { cue: "Knees drop together; tall chest." },
+  "90/90 Hip Switch (lean forward)": { cue: "Knees drop together; tall chest." },
+  "90/90 Hip Switch with Knee Turn-In": { cue: "Knees drop together; tall chest." },
+  "90/90 Hip Switch to Stand (no hands)": { cue: "Knees drop together; tall chest." },
+  "Pull-Ups": { cue: "Dead hang; chin over the bar; no swing." },
   "Dead Bug Hold with a Ball Squeeze": { cue: "Hold still; squeeze the ball hard; no arm or leg moves." },
   "Kneeling Side Plank": { cue: "Hips in a straight line; bottle on the top hip." },
   "Half-Kneeling Pallof Press": { cue: "Push the hands out and hold; hands on the tape line." },

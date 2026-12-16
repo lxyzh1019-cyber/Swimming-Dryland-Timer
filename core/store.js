@@ -182,7 +182,7 @@ export const DEFAULT_SETTINGS = {
      who needed one. A grown-up can set it to Normal in Coaching settings. */
   voiceSpeed: "slow",
   exerciseRestSeconds: 5,
-  roundRestSeconds: 25,
+  roundRestSeconds: 15,     // R-A (16 Dec 2026): 15 s between rounds (was 25)
   sectionRestSeconds: 30,   // NEW (block break; old app hardcoded 8s)
   secondsPerRep: 3,
   coachVoiceOn: true,       // legacy single switch — migrated into the three below
@@ -2913,11 +2913,22 @@ function migratePrizeIds() {
   return n;
 }
 
+/* R-A (16 Dec 2026): 15 s between rounds. A saved round rest still at the old
+   default (25 s) moves to 15 once; a value a grown-up chose stays. */
+export function migrateRoundRest() {
+  if (settings.roundRest15Done) return false;
+  const patch = { roundRest15Done: true };
+  if (Number(settings.roundRestSeconds) === 25) patch.roundRestSeconds = 15;
+  updateSettings(patch);
+  return true;
+}
+
 export function migrate() {
   // merge any new default settings keys into the saved blob
   settings = loadSettings();
   saveSettings();
   migrateAudioSettings();
+  migrateRoundRest();
   // Un-double the quiz XP baked into older session rows BEFORE any total is
   // derived from the log, so the baseline below is the honest number.
   migrateQuizXp();

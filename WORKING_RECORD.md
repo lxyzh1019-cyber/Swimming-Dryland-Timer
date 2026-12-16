@@ -738,3 +738,17 @@ Owner (15 Dec): "the stretch from physio is missing on Sunday exercise"; "add tw
 - Not changed (not approved): the stale "26 min stretch" chip line in the 11 Dec section of FEATURES.md (item C), the CI-order lesson (D), Library group folds (E).
 - Review pass (independent agent, central reviewer instructions v3.3.7; 6 findings). Fixed: Skip during the Done wait ended a finished move as skipped, STOP lost it (now done / saved); a part-done Sunday recovery showed "✓ Done" (now its Start finishes it, "Finish recovery" stays); a Sunday seen ahead had no stretch row (now has); Drop Landing (5, hold 2 s) did not wait (now any hold under 5 s is a counted move); proof screenshots re-shot from the current build. The "More moves" heading (new words, added so the physio heading closes) was approved by the owner on 15 Dec: "A". Test change: `core/test/daytime.mjs` "no stretch on the recovery day" became "the stretch row and chip on the recovery day too" (S1).
 
+## Round 2026-12-16 — one number a round, 15 s between rounds (owner's P-B and R-A)
+Owner (16 Dec): "3+3 seems 3 per round, and only 2 rounds"; chose P-B ("6 per round … one group or two") for Pull-Ups, Calf Raise and 90/90, and 15 s between rounds only ("not between moves, nor the side switch"), the morning stretch included; "approve P-B and include stretch in the morning". Branch `claude/round-labels-rest` in both repos; `core/` identical; sw.js v50 → v51.
+
+| ID | Problem | Fix | Proof |
+|---|---|---|---|
+| P-B | "3 + 3 · 6 reps in total" read as the day | Round line and today's total on Today; ring shows the round's number | `core/test/roundlabels.mjs`; browser: Today list, rings |
+| P-B | Pull-Ups forced 10 s between groups | One count of 7; her choice of one group or two (tip) | roundlabels.mjs (no set break); browser ring |
+| P-B | Calf: 5 s to change legs | Up to 10 s, Done starts the other leg sooner | roundlabels.mjs (about 10 s; Done → at once) |
+| P-B | 90/90 counted per side with a switch | One count of 12, side to side, every step | roundlabels.mjs (5 steps); browser ring "12" |
+| R-A | Round rests 10 s (main) / 25 s (warm-up, stretch) | All rounds rest the setting, 15 s; a saved 25 s moves to 15 once | roundlabels.mjs (migration, estimate, runner) |
+
+- Effect to know: Mon green 1490 → 1448 s, Tue 1246 → 1261 s (pull-up days shorter, calf days 15 s longer, others within 10 s); morning stretch 10 s shorter. `test/rev9-day-baseline.json` re-frozen for every day (round rests and the three doses).
+- Test changes: `test/smoke.mjs` (Pull-Ups, 90/90 and calf pins, the week table's pull-up and 90/90 doses, the tips; 90/90 is no longer two-sided); `core/test/session.mjs` (the approximate-dose sweep had counted the pull-ups' "4 + 3" as "4+"; a fixture keeps the check); `KID_COACHING` short cards for Pull-Ups and 90/90 steps 2–5 (the round tip made their tips long for the quiz).
+

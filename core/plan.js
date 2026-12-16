@@ -371,6 +371,13 @@ export function X(o) {
   /* `physio`: one of the physio's own stretches (P2, 15 Dec 2026) — the day
      list puts them under one heading and the timer names them. */
   if (o.physio) ex.physio = true;
+  /* ONE NUMBER A ROUND (P-B, 16 Dec 2026): `roundDose` is what the lists say
+     for a move counted per round ("6 a round, one group or two"); `roundTip`
+     is added to its tip; `sideRest` is the pause before the second side, her
+     choice up to that many seconds (Done starts it sooner). */
+  if (o.roundDose) ex.roundDose = String(o.roundDose);
+  if (o.roundTip) ex.cue = (ex.cue ? ex.cue.replace(/[\s]+$/, "") + (/[.!?]$/.test(ex.cue.trim()) ? " " : ". ") : "") + String(o.roundTip);
+  if (Number(o.sideRest) > 0) ex.sideRest = Number(o.sideRest);
   /* A moving step with a rep target whose clock her answers can tune (see
      tunedWork): `reps` is the whole count (both sides), `minRep` the fewest
      seconds one clean rep can take. `start` is the clock the plan gave it. */
@@ -574,7 +581,22 @@ export function doseLines(ex) {
     d.cadence, d.keepGoing, note
   ].filter(Boolean).join(" \u00b7 ");
   const short = holdWithTotal ? big : sub ? big + " \u00b7 " + sub : big;
+  /* P-B: a move counted per round shows the round's whole number on the ring
+     ("6", "10 (5 each leg)") and its round line in the lists. */
+  if (ex && ex.roundDose) {
+    const each = p.sides > 1 && !p.sideReps ? " (" + p.reps + " each " + p.sideWord + ")" : "";
+    return { big: p.totalReps + each, sub: p.totalReps + " " + (p.unit || "reps") + " a round", full: [ex.roundDose, note].filter(Boolean).join(" \u00b7 "), short: ex.roundDose };
+  }
   return { big, sub, full, short };
+}
+
+/* The list line for a move counted per round: its round line and, when it
+   runs in more than one round today, the day's total ("· 18 today"). */
+export function roundDoseLine(ex, rounds) {
+  const p = exPrescription(ex);
+  if (!ex || !ex.roundDose || !p) return null;
+  const n = Math.max(1, Math.floor(Number(rounds) || 1));
+  return n > 1 ? ex.roundDose + " \u00b7 " + (p.totalReps * n) + " today" : ex.roundDose;
 }
 
 /* WHAT THE COACH SAYS. Built from the same parts as the screen, so the two

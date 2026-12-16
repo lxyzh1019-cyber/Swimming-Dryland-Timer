@@ -1225,7 +1225,11 @@ const stopInRoundTwo = (reason) => ({
          e.name + ": the dose keeps its " + wantedMark + ", got \"" + big + "\"");
     }
   }
-  ok(swept > 0, "the sweep found approximate doses to check (" + swept + ")");
+  /* The week has no approximate dose since P-B (16 Dec 2026): the only match
+     was the pull-ups' "4 + 3", which the sweep read as "4+". A fixture keeps
+     the check alive. */
+  const approxEx = { name: "fixture", byReps: true, prescription: { reps: 5, approx: "\u2264" }, dose: "\u22645" };
+  ok(plan.doseLines(approxEx).big.includes("\u2264"), "an approximate dose keeps its marker on the ring (" + plan.doseLines(approxEx).big + ", swept " + swept + ")");
 
   /* ONE OWNER FOR HOW LONG A REP TAKES. refTime used to re-derive this inline
      while the session estimate called repSeconds, so the same move could be

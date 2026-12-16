@@ -1106,8 +1106,9 @@ const tenners = allRepEx.filter(ex => ex.prescription.totalReps === 10);
 ok(tenners.every(ex => /\b10\b/.test(String(ex.dose || ""))),
    "and every 10 is the plan's own 10, not the old hard-coded fallback: " + tenners.map(e => e.name + " (" + e.dose + ")").join(", "));
 const ninety = allRepEx.find(ex => ex.name === "90/90 Hip Switch (hands on the floor)");
-ok(ninety && ninety.prescription.totalReps === 12 && ninety.prescription.sides === 2,
-   "90-90 Hip Switch, 6 each way, is 12 reps across two sides");
+// P-B (16 Dec 2026): one count of 12, side to side.
+ok(ninety && ninety.prescription.totalReps === 12 && ninety.prescription.sides === 1,
+   "90-90 Hip Switch is one count of 12, side to side (6 each way)");
 const lunge = allRepEx.find(ex => ex.name === "Lateral Lunge (hands on a box in front)");
 ok(lunge && lunge.prescription.totalReps === 8 && lunge.prescription.sides === 2,
    "Side Lunge, 4 each side, is 8 reps across two sides");
@@ -1115,8 +1116,9 @@ const landing = allRepEx.find(ex => ex.name === "Drop Landing from a 20 cm Box")
 ok(landing && landing.prescription.reps === 5 && landing.prescription.holdSeconds === 2,
    "Drop Landing, 5 with a 2 s hold, keeps its hold");
 const pullUps = allRepEx.find(ex => ex.name === "Pull-Ups");
-ok(pullUps && (pullUps.prescription.setReps || []).join("+") === "4+3" && pullUps.prescription.totalReps === 7,
-   "Pull-Ups count 4 then 3 — two sets of their own size, 7 in total");
+// P-B (16 Dec 2026): 7 a round in one count, one group or two.
+ok(pullUps && !pullUps.prescription.setReps && pullUps.prescription.totalReps === 7,
+   "Pull-Ups count 7 a round, in one group or two");
 
 /* Segments are walked in a real order, with a side switch between them. */
 const segs = data.prescriptionSegments(P("2×8/side"));
@@ -4756,13 +4758,12 @@ store.setOnlineForTest(true);
     }
     ok(data.spokenDose(ex), ex.name + ": the coach has something to say");
   });
-  // Round 16 pins (plan file): Pull-Ups 4 + 3 (best 7); calf raise 4 each leg.
+  // Round 16 pins, P-B (16 Dec 2026): Pull-Ups 7 a round, one group or two.
   const pull = repEx.find(e => e.name === "Pull-Ups");
-  ok(pull && pull.prescription.totalReps === 7 && JSON.stringify(pull.prescription.setReps) === "[4,3]",
-     "Pull-Ups is a set of 4 and a set of 3: seven reps");
-  ok(data.doseLines(pull).big === "4 + 3", "the ring says the two sets: " + data.doseLines(pull).big);
-  ok(data.doseLines(pull).sub === "7 reps in total", "and the line below says the total");
-  ok(data.spokenDose(pull) === "4, then 3 reps", "and the coach says the same thing: " + data.spokenDose(pull));
+  ok(pull && pull.prescription.totalReps === 7 && !pull.prescription.setReps,
+     "Pull-Ups is 7 a round in one count");
+  ok(data.doseLines(pull).big === "7", "the ring says the round's number: " + data.doseLines(pull).big);
+  ok(data.doseLines(pull).short === "7 a round, one group or two", "and the lists say the round line");
   const calf = repEx.find(e => e.name === "Single-Leg Calf Raise (slow)");
   ok(calf && calf.prescription.sides === 2 && calf.prescription.totalReps === 8,
      "the calf raise is 4 on each leg, eight in all");
@@ -4790,10 +4791,11 @@ store.setOnlineForTest(true);
   const twoSided = ex => !!ex.eachSide || !!(ex.prescription && ex.prescription.sides > 1);
   const ONE = ["Pull-Ups", "Nordic Hamstring Lower", "Easy Streamline Hold", "Dead Bug Hold with a Ball Squeeze",
                "Glute Bridge Hold", "Superman Hold (streamline arms)", "Drop Landing from a 20 cm Box", "Pogo Hops in Place",
-               "Lateral Band Walk (Band Toe Walk Sideways)", "A-Skip", "Lateral Shuffle", "Middle Split"];
+               "Lateral Band Walk (Band Toe Walk Sideways)", "A-Skip", "Lateral Shuffle", "Middle Split",
+               "90/90 Hip Switch (hands on the floor)"];   // P-B (16 Dec 2026): one count of 12, side to side
   const TWO = ["Band Shoulder External Rotation", "Band Shoulder Internal Rotation", "Single-Leg Calf Raise (slow)",
                "Kneeling Side Plank", "Half-Kneeling Pallof Press", "Single-Leg Glute Bridge",
-               "90/90 Hip Switch (hands on the floor)", "Single-Leg Balance (eyes open)", "Lateral Lunge (hands on a box in front)",
+               "Single-Leg Balance (eyes open)", "Lateral Lunge (hands on a box in front)",
                "Sleeper Stretch at Wall (standing)"];   // Easy Single-Leg Balance left Sunday (S3, 15 Dec 2026)
   ONE.forEach(n => { const m = moves.filter(e => e.name === n);
     ok(m.length > 0 && m.every(e => !twoSided(e)), n + ": no LEFT / RIGHT"); });
@@ -4813,7 +4815,7 @@ store.setOnlineForTest(true);
 
 
 {
-const PULL_S = { name: "Pull-Ups", dose: "4 + 3, 10 s between (best 7)" };
+const PULL_S = { name: "Pull-Ups", dose: "7 a round, one group or two" };
 const CALF_S = { name: "Single-Leg Calf Raise (slow)", dose: "4 each leg · up 3 s, hold 3 s, down" };
 const JUMPS_S = { name: "Streamline Vertical Jump (Streamline Jumps)", dose: "20 s, full effort", rounds: ["Streamline Vertical Jump (Streamline Jumps)", "Streamline Vertical Jump (Streamline Jumps)", "Squat Jumps"] };
 const SHOULDER_S = { name: "Band Shoulder External Rotation", dose: "12 each arm", rounds: ["Band Shoulder External Rotation", "Band Shoulder Internal Rotation", null] };
@@ -4857,7 +4859,7 @@ const SPORT_STRETCH = "Kneeling Shin Stretch (Kneeling Ankle Stretch)";
 {
   localStorage.clear(); store.migrate();
   const { exAtRound } = await import("../core/plan.js");
-  const WARM_DOSE = { skips: "10 m there and back · 30 s", side: "10 m each way · 30 s", ninety: "6 each way",
+  const WARM_DOSE = { skips: "10 m there and back · 30 s", side: "10 m each way · 30 s", ninety: "12 a round (6 each way)",
     lunge: "4 each side", balance: "15 s each leg", landings: "5, hold 2 s", pogo: "10" };
   const CORE_DOSE = { front: "40 s", sideplank: "20 s each side", twist: "20 s each side", hip: "40 s", back: "40 s" };
   ok(data.WARMUP_ROUNDS === 2 && data.STATION_CHANGE === 10, "warm-up runs 2 rounds; the change is 10 s");
@@ -4954,7 +4956,7 @@ const SPORT_STRETCH = "Kneeling Shin Stretch (Kneeling Ankle Stretch)";
   R8_NAMES.forEach(n => ok(week.has(n), "Rev 8: the week runs " + n));
   // Three step-1 tips changed on 9 Dec 2026 (owner's D6 / D7): Dead Bug Hold,
   // Half-Kneeling Pallof Press and Glute Bridge Hold now say HOLD STILL first.
-  const R8_TIPS = {"A-March": "Knee to hip height, foot lands under the hip", "90/90 Hip Switch (hands on the floor)": "Sit with both knees bent 90°, one leg in front and one to the side; drop both knees to the other side; tall chest", "Lateral Lunge (hands on a box in front)": "Box or chair in front for balance; sit back into one side, the other leg straight; heel down, knee over the 2nd toe", "Single-Leg Balance (eyes open)": "Lift the arch, three points of the foot down", "Drop Landing from a 20 cm Box": "Step off (do not jump), land on both feet quietly, hold 2 s", "Dead Bug Hold with a Ball Squeeze": "HOLD STILL: arms and legs do NOT move. On the back, hips and knees at 90°, arms straight up; squeeze the ball between the hands and the knees, hard (7 of 10), for 40 s. Paper under the low back stays flat. Ball drops: rest a breath, then squeeze again.", "Kneeling Side Plank": "On the forearm, elbow under the shoulder, knees bent; lift the hips into a straight line; water bottle on the top hip; stop when it falls", "Half-Kneeling Pallof Press": "PUSH OUT, THEN HOLD STILL: no pushing in and out. Band at chest height to the side; the knee nearest the band is down; push the hands straight out from the chest and hold 20 s; hands stay on the tape line; then face the other way.", "Glute Bridge Hold": "HOLD STILL: hips stay UP, no up and down. On the back, feet hip-width; mini band above the knees stays tight; hips up in a straight line for 40 s. Hips drop: rest a breath, then lift again.", "Superman Hold (arms by the sides)": "Bottles in the hands; small ball between the ankles must not drop", "Pull-Ups": "Overhand grip from a dead hang; chin over the bar, no swing.", "Single-Leg Calf Raise (slow)": "On the edge of a step, one hand on the wall, backpack on; heel below the step, up 3 s, hold 3 s at the top, down.", "Nordic Hamstring Lower": "Kneel, a parent holds the ankles; lower slowly, catch with the hands.", "Lateral Band Walk (Band Toe Walk Sideways)": "Band just above the ankles; toes forward; one hand on the kitchen counter.", "Warm Up: March or Jumping Jacks": "Get warm before stretching.", "Front Split (left leg forward)": "Yoga blocks under the hips; stay at 6–7 out of 10.", "Front Split (right leg forward)": "Yoga blocks under the hips; stay at 6–7 out of 10.", "Middle Split": "Legs straight out to the sides, toes up, hips square; yoga blocks under the hips; stay at 6–7 out of 10.", "Frog Stretch": "Face down, knees wide, shins parallel, ankles in line with the knees; knees on the tape line; rock the hips back.", "Kneeling Lat Stretch": "Hands on a bench holding a bottle; chest sinks down.", "Foam Roll Calves": "Slow, pause on tight spots.", "Foam Roll Quads (or Massage Gun)": "Hip to knee, slow.", "Foam Roll Glutes": "Sit on it, ankle on the knee, lean to that side.", "Foam Roll Upper Back (arms overhead)": "Never the low back or neck.", "Massage Gun Touch-Up": "A parent holds it, lowest speed, big muscles only.", "Standing Quad Stretch": "Knees together, stand tall.", "Band Shoulder External Rotation": "Band at elbow height, elbow tucked at the side, turn the hand out slowly.", "Band Shoulder Internal Rotation": "Band at elbow height, elbow tucked at the side, turn the hand in slowly.", "Streamline Vertical Jump (Streamline Jumps)": "Arms locked overhead; stop at the first loud or caving landing.", "Squat Jumps": "Squat until the thighs are nearly level, jump straight up, land soft; stop at the first loud or caving landing.", "Scapular Wall Walk": "Face the wall, band around the wrists, hands on the wall at shoulder height; keep pushing out against the band; walk the hands up, down and across.", "Split-Stance Pallof Press (figure 8)": "Band at chest height to the side; split stance; arms straight; tuck the pelvis; draw a big 8 with the hands; shoulders level.", "Kneeling Shin Stretch (Kneeling Ankle Stretch)": "Sit on the feet, lift the knees (pointed toes for the kick).", "Sleeper Stretch at Wall (standing)": "Side to the wall, upper arm on the wall at shoulder height, elbow bent 90°; the other hand gently pushes the forearm down.", "Half-Kneeling Hip Flexor Stretch": "Tuck the bottom in; push the hips forward; low back does not arch.", "Standing Calf Stretch (hands on the wall)": "Back heel down, back knee straight.", "Easy Streamline Hold": "Long and relaxed."};
+  const R8_TIPS = {"A-March": "Knee to hip height, foot lands under the hip", "90/90 Hip Switch (hands on the floor)": "Sit with both knees bent 90°, one leg in front and one to the side; drop both knees to the other side; tall chest. Switch side to side, 12 in all; one go, or rest 10 s after 6.", "Lateral Lunge (hands on a box in front)": "Box or chair in front for balance; sit back into one side, the other leg straight; heel down, knee over the 2nd toe", "Single-Leg Balance (eyes open)": "Lift the arch, three points of the foot down", "Drop Landing from a 20 cm Box": "Step off (do not jump), land on both feet quietly, hold 2 s", "Dead Bug Hold with a Ball Squeeze": "HOLD STILL: arms and legs do NOT move. On the back, hips and knees at 90°, arms straight up; squeeze the ball between the hands and the knees, hard (7 of 10), for 40 s. Paper under the low back stays flat. Ball drops: rest a breath, then squeeze again.", "Kneeling Side Plank": "On the forearm, elbow under the shoulder, knees bent; lift the hips into a straight line; water bottle on the top hip; stop when it falls", "Half-Kneeling Pallof Press": "PUSH OUT, THEN HOLD STILL: no pushing in and out. Band at chest height to the side; the knee nearest the band is down; push the hands straight out from the chest and hold 20 s; hands stay on the tape line; then face the other way.", "Glute Bridge Hold": "HOLD STILL: hips stay UP, no up and down. On the back, feet hip-width; mini band above the knees stays tight; hips up in a straight line for 40 s. Hips drop: rest a breath, then lift again.", "Superman Hold (arms by the sides)": "Bottles in the hands; small ball between the ankles must not drop", "Pull-Ups": "Overhand grip from a dead hang; chin over the bar, no swing. All 7 in one go, or 4, rest 10 s, then 3. Tap Done at 7.", "Single-Leg Calf Raise (slow)": "On the edge of a step, one hand on the wall, backpack on; heel below the step, up 3 s, hold 3 s at the top, down. Straight to the other leg, or rest up to 10 s between legs.", "Nordic Hamstring Lower": "Kneel, a parent holds the ankles; lower slowly, catch with the hands.", "Lateral Band Walk (Band Toe Walk Sideways)": "Band just above the ankles; toes forward; one hand on the kitchen counter.", "Warm Up: March or Jumping Jacks": "Get warm before stretching.", "Front Split (left leg forward)": "Yoga blocks under the hips; stay at 6–7 out of 10.", "Front Split (right leg forward)": "Yoga blocks under the hips; stay at 6–7 out of 10.", "Middle Split": "Legs straight out to the sides, toes up, hips square; yoga blocks under the hips; stay at 6–7 out of 10.", "Frog Stretch": "Face down, knees wide, shins parallel, ankles in line with the knees; knees on the tape line; rock the hips back.", "Kneeling Lat Stretch": "Hands on a bench holding a bottle; chest sinks down.", "Foam Roll Calves": "Slow, pause on tight spots.", "Foam Roll Quads (or Massage Gun)": "Hip to knee, slow.", "Foam Roll Glutes": "Sit on it, ankle on the knee, lean to that side.", "Foam Roll Upper Back (arms overhead)": "Never the low back or neck.", "Massage Gun Touch-Up": "A parent holds it, lowest speed, big muscles only.", "Standing Quad Stretch": "Knees together, stand tall.", "Band Shoulder External Rotation": "Band at elbow height, elbow tucked at the side, turn the hand out slowly.", "Band Shoulder Internal Rotation": "Band at elbow height, elbow tucked at the side, turn the hand in slowly.", "Streamline Vertical Jump (Streamline Jumps)": "Arms locked overhead; stop at the first loud or caving landing.", "Squat Jumps": "Squat until the thighs are nearly level, jump straight up, land soft; stop at the first loud or caving landing.", "Scapular Wall Walk": "Face the wall, band around the wrists, hands on the wall at shoulder height; keep pushing out against the band; walk the hands up, down and across.", "Split-Stance Pallof Press (figure 8)": "Band at chest height to the side; split stance; arms straight; tuck the pelvis; draw a big 8 with the hands; shoulders level.", "Kneeling Shin Stretch (Kneeling Ankle Stretch)": "Sit on the feet, lift the knees (pointed toes for the kick).", "Sleeper Stretch at Wall (standing)": "Side to the wall, upper arm on the wall at shoulder height, elbow bent 90°; the other hand gently pushes the forearm down.", "Half-Kneeling Hip Flexor Stretch": "Tuck the bottom in; push the hips forward; low back does not arch.", "Standing Calf Stretch (hands on the wall)": "Back heel down, back knee straight.", "Easy Streamline Hold": "Long and relaxed."};
   Object.entries(R8_TIPS).forEach(([n, tip]) => ok(week.get(n) && week.get(n).cue === tip, "Rev 8: " + n + " — tip from the plan file: " + (week.get(n) || {}).cue));
   const R8_DOSES = {"Lateral Band Walk (Band Toe Walk Sideways)": "20 steps (10 each way)", "Sleeper Stretch at Wall (standing)": "3 × 20 s each arm", "Standing Calf Stretch (hands on the wall)": "3 × 20 s each leg"};
   Object.entries(R8_DOSES).forEach(([n, d]) => ok(week.get(n) && week.get(n).dose === d, "Rev 8: " + n + " — " + d));
