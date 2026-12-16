@@ -128,6 +128,7 @@ export function parsePrescription(detail) {
   if (eat(/\/\s*side/)) sides = 2;
   if (eat(/\/\s*leg/))  { sides = 2; sideWord = "leg"; }
   if (eat(/\/\s*arm/))  { sides = 2; sideWord = "arm"; }
+  if (eat(/\/\s*foot/)) { sides = 2; sideWord = "foot"; }
   /* "/dir" USED TO MEAN TWO, SILENTLY, AND THAT WAS THE BUG.
 
      Band Ankle 4-Way is written "8/dir" and is four directions — it only
@@ -200,7 +201,7 @@ export function normalizePrescription(p) {
     /* "/leg" and "/arm" say which pair of things the two sides ARE. Keeping the
        word means the screen can say "each leg" instead of the vaguer "each
        side" — without the app ever claiming to know which leg she began on. */
-    sideWord: ["side", "leg", "arm"].includes(p.sideWord) ? p.sideWord : "side",
+    sideWord: ["side", "leg", "arm", "foot"].includes(p.sideWord) ? p.sideWord : "side",
     /* NAMED SIDES — only where the PLAN names them.
 
        Two different questions were being confused. The RUNNER cannot know
@@ -367,6 +368,9 @@ export function X(o) {
   /* An open-ended timed move ("until tired", up to the clock): Done at any
      point after the first few seconds is the whole dose, not a ½. */
   if (o.openEnded) ex.openEnded = true;
+  /* `physio`: one of the physio's own stretches (P2, 15 Dec 2026) — the day
+     list puts them under one heading and the timer names them. */
+  if (o.physio) ex.physio = true;
   /* A moving step with a rep target whose clock her answers can tune (see
      tunedWork): `reps` is the whole count (both sides), `minRep` the fewest
      seconds one clean rep can take. `start` is the clock the plan gave it. */
@@ -549,9 +553,15 @@ export function doseLines(ex) {
   const d = describeDose(p);
   const note = (ex && ex.note) || "";
   const sideways = p.sideReps ? "" : d.divisors.map(x => x.short).filter(Boolean).join(", ");
-  const big = [d.count, d.unit !== "reps" ? d.unit : "", sideways].filter(Boolean).join(" ").trim();
   /* "2" on its own is not a hold: a counted hold says how long each one is. */
   const holdOnly = p.holdSeconds > 0 && p.segments === 1 && !d.total;
+  /* A HOLD THAT ALSO HAS A TOTAL (P1, 15 Dec 2026): "3 × 20 s each arm" on
+     the ring and in the lists. The total used to stand in for the hold, so
+     the physio's 20 s was on no list and no ring ("3 each arm · 6 reps in
+     total"). The total stays on the line under the ring. */
+  const holdWithTotal = p.holdSeconds > 0 && !!d.total;
+  const big = holdWithTotal ? [d.count + " \u00d7 " + p.holdSeconds + " s", sideways].filter(Boolean).join(" ")
+    : [d.count, d.unit !== "reps" ? d.unit : "", sideways].filter(Boolean).join(" ").trim();
   const sub = d.total ? d.total + " " + d.unit + " in total" : holdOnly ? p.holdSeconds + "s hold each" : "";
   /* When the counts already name the sides ("8 left, 10 right") the side
      divisor has been said — repeating it gives "8 left, 10 right reps each
@@ -563,7 +573,7 @@ export function doseLines(ex) {
     d.total ? d.total + " " + d.unit + " in total" : "",
     d.cadence, d.keepGoing, note
   ].filter(Boolean).join(" \u00b7 ");
-  const short = sub ? big + " \u00b7 " + sub : big;
+  const short = holdWithTotal ? big : sub ? big + " \u00b7 " + sub : big;
   return { big, sub, full, short };
 }
 

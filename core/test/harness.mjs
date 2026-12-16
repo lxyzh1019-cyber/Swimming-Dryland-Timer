@@ -134,6 +134,9 @@ export async function runSession(opts, script = {}) {
     await clock.advance(1000);
     elapsed += 1000;
     if (script.onTick) script.onTick(elapsed, engine.sess);
+    /* R1 A (15 Dec 2026): a counted move waits for Done after its count. A
+       run taps it at once unless the test asks to wait (`waitForDone`). */
+    if (engine.sess.awaitDone && !opts.waitForDone) engine.advance();
   }
   await run;
   clock.restore();

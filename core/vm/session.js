@@ -839,7 +839,13 @@ export function buildSessionVM(state) {
     /* Round 16: the station's head word (Front, Side, Twist…) small above the
        proper name, and the reminder clock beside a counted-rep station — it
        sounds once at zero and never ends the move; she taps Done. */
-    stationLabel: (phase === "work" || phase === "reps" || phase === "getready") && ex.stationLabel ? ex.stationLabel : "",
+    /* A physio stretch says so on the timer (P2, 15 Dec 2026), in the slot a
+       station's name uses — these moves have no station. */
+    stationLabel: (phase === "work" || phase === "reps" || phase === "getready")
+      ? (ex.stationLabel || (ex.physio ? "🩺 Physio stretch" : "")) : "",
+    /* R1 A (15 Dec 2026): the count is over; the move waits for her Done. */
+    awaitDone: phase === "reps" && !!sess.awaitDone,
+    awaitDoneLine: phase === "reps" && sess.awaitDone ? "Finished? Tap Done" : "",
     remindLine: phase === "reps" && Number.isFinite(sess.remindLeft) && sess.remindMax > 0
       ? (sess.remindLeft > 0 ? "⏱ " + fmtMMSS(sess.remindLeft) + " left on the station" : "⏱ Time — finish the rep, then tap Done")
       : "",

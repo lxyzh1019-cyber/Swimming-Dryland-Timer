@@ -201,7 +201,7 @@ function dayPane(vm, wide) {
      its list open with no fold, the same as a Mon–Sat today. */
   const careToday = !!dv.careList && vm.selectedKey === vm.todayKey;
   const blocksOpen = wide || !!vm.blocksOpen || careToday;
-  const blocksFold = dv.showBlocksList && !wide && !careToday && !(dv.parts && dv.showBlocksList && !dv.careList) ? `
+  const blocksFold = dv.showBlocksList && !wide && !careToday && !(dv.parts && dv.showBlocksList && (!dv.careList || dv.parts.spa)) ? `
     <button type="button" data-action="toggleBlocks" aria-expanded="${blocksOpen ? "true" : "false"}" style="width:100%;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 16px;margin-bottom:${blocksOpen ? 10 : 16}px;background:var(--hero-chip,rgba(255,255,255,0.24));border:none;border-radius:var(--radius-md);cursor:pointer;color:var(--hero-text,#fff);font-family:inherit;font-weight:900;font-size:16px;text-align:left;">
       <span>${blocksOpen ? "Hide the blocks" : "See the " + plural(vm.blocks.length, "block")}</span><span aria-hidden="true" style="font-size:18px;">${blocksOpen ? "▴" : "▾"}</span>
     </button>` : "";
@@ -231,7 +231,8 @@ function dayPane(vm, wide) {
                   ${r.slots.map(sl => `<span style="${sl.style}" title="${escapeHtml(sl.title)}" aria-label="${escapeHtml(sl.title)}" data-round-slot="${sl.slot}">${sl.icon}</span>`).join("")}
                 </span>
               </div>`).join("")}`
-            : b.moves.map(m => `
+            : b.moves.map((m, mi) => `
+              ${m.group && (mi === 0 || b.moves[mi - 1].group !== m.group) ? `<div data-move-group="1" style="font-size:13px;font-weight:900;letter-spacing:var(--ls-label);text-transform:uppercase;padding:8px 0 2px;">${escapeHtml(m.group)}</div>` : ""}
               <div style="padding:6px 0;">
                 <div style="display:flex;align-items:flex-start;gap:9px;font-size:${wide ? 15 : 14}px;font-weight:700;">
                   <span style="flex-shrink:0;">•</span><span style="flex:1;min-width:0;">${m.text}</span>
@@ -244,7 +245,8 @@ function dayPane(vm, wide) {
      blocks were two lists of the same three things, one under the other. On
      today's card each part row now opens to its moves, so the separate peek
      list is not drawn; other days keep the peek list (they have no Start). */
-  const mergedParts = !!dv.parts && dv.showBlocksList && !dv.careList;
+  // Sunday's two parts (S1) open to their moves the same way.
+  const mergedParts = !!dv.parts && dv.showBlocksList && (!dv.careList || !!dv.parts.spa);
   const blocksList = dv.showBlocksList && blocksOpen && !mergedParts ? `
     <div style="margin-bottom:9px;"><span style="display:inline-block;background:var(--hero-chip,transparent);border-radius:var(--radius-pill);padding:4px 12px;font-size:13px;font-weight:900;letter-spacing:var(--ls-loud);">${dv.blocksHint}</span></div>
     <div style="display:flex;flex-direction:column;gap:9px;margin-bottom:${wide ? 18 : 16}px;">
@@ -277,7 +279,7 @@ function dayPane(vm, wide) {
 
   /* Stretch · Warm-up · Main set (round 16, R4): a tick when done, a small
      Start for each, and the big button below runs them all together. */
-  const PART_BLOCK = { stretch: "morning", warmup: "warmup", main: "main" };
+  const PART_BLOCK = { stretch: "morning", warmup: "warmup", main: "main", recovery: "recovery" };
   const partBlock = k => (vm.blocks || []).find(b => b.key === PART_BLOCK[k]) || null;
   const parts = dv.parts ? `
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;" data-today-parts="1">

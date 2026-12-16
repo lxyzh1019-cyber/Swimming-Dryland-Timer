@@ -179,7 +179,8 @@ export function weekReport(todayIso = todayISODate()) {
   const trainRecs = records.filter(r => !r.care);
 
   /* ---- the days: stretch, session, minutes plan → real (R5) ---- */
-  const stretchDays = new Set(morningRows.filter(s => morningPays(s)).map(s => workoutDate([s])).filter(d => reportDow(d) !== "Sun"));
+  // Every day has the morning stretch since S1 (15 Dec 2026), Sunday included.
+  const stretchDays = new Set(morningRows.filter(s => morningPays(s)).map(s => workoutDate([s])));
   const dates = WEEK_DOW.map((_, i) => shiftDay(range.from, i));
   const dayRows = dates.map((iso, i) => {
     const recs = records.filter(r => r.date === iso);
@@ -198,7 +199,7 @@ export function weekReport(todayIso = todayISODate()) {
     const realSecs = sittings.reduce((a, s) => a + sittingRealSecs(s), 0);
     return {
       iso, dow: WEEK_DOW[i], planSecs, realSecs, hasSitting: sittings.length > 0,
-      cells: [WEEK_DOW[i], i < 6 ? (stretchDays.has(iso) ? "✓" : "—") : "", sessionCell,
+      cells: [WEEK_DOW[i], stretchDays.has(iso) ? "✓" : "—", sessionCell,
         sittings.length ? (planSecs ? mins(planSecs) + " → " + mins(realSecs) : "? → " + mins(realSecs)) : "—"]
     };
   }).filter(d => d.iso <= to);
@@ -422,7 +423,7 @@ export function weekReport(todayIso = todayISODate()) {
   /* ---- the 5-line summary that goes with the file (R2) ---- */
   const top = topOver(allTimes, 1)[0];
   const summary = [
-    "Stretch days: " + stretchDays.size + " of 6",
+    "Stretch days: " + stretchDays.size + " of 7",
     "Sessions: " + sessionDays + " of 7 days",
     "Minutes this week: plan " + mins(weekPlan) + ", real " + mins(weekReal),
     "Most over plan: " + (top ? top.name + " (" + signed(top.over) + ", " + top.why + ")" : "none"),
@@ -436,7 +437,7 @@ export function weekReport(todayIso = todayISODate()) {
     stretchDays: stretchDays.size, sessionDays, weekPlanMin: mins(weekPlan), weekRealMin: mins(weekReal),
     sections: [
       { key: "days", title: "My days", head: ["Day", "Stretch", "Session", "Min plan → real"], rows: dayRows.map(d => d.cells),
-        foot: ["Week", stretchDays.size + " of 6", sessionDays + " of 7", mins(weekPlan) + " → " + mins(weekReal)] },
+        foot: ["Week", stretchDays.size + " of 7", sessionDays + " of 7", mins(weekPlan) + " → " + mins(weekReal)] },
       { key: "over", title: "Where the time went", head: ["Move", "Over plan", "Why", "Times"], rows: overRows,
         empty: "Every move was on plan." },
       { key: "stretch", title: "Morning stretch", head: ["Move", "Days", "Full holds", "Avg hold"], rows: stretchTable },

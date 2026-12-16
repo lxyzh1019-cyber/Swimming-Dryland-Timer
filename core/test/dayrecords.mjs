@@ -837,11 +837,12 @@ for (const c of CARE) {
   clockAt("2026-09-20T15:00:00Z");   // Sunday 09:00 Edmonton
   fresh();
   const menu = engine.assembleRecoveryCircuit("sunday")[0].exercises;
-  ok(menu.length === 12 || menu.length === 13, "Sunday's menu is the app's 12 or 13 moves (" + menu.length + ")");
+  ok(menu.length === 11 || menu.length === 12, "Sunday's menu is the app's 11 or 12 moves (" + menu.length + ")");
   const before = tvm.buildTodayVM({ selectedDay: "sunday", expanded: { recovery: true }, isWide: true });
   ok(before.dayView.showBlocksList, "Sunday before the session: the move list is shown");
   const rb = before.blocks.find(b => b.key === "recovery");
-  ok(rb && before.blocks[0] === rb, "Sunday's list is the recovery menu, first");
+  // S1 (15 Dec 2026): Sunday has the morning stretch too, so its row comes first.
+  ok(rb && before.blocks[0].key === "morning" && before.blocks[1] === rb, "Sunday's list: the stretch, then the recovery menu");
   same(rb.moves.length, menu.length, "before: every Sunday move is listed");
   ok(menu.every((ex, i) => rb.moves[i].text === ex.name + " · " + (ex.byReps ? data.doseLines(ex).short : ex.dose)), "before: each with its dose");
   ok(!(before.dayView.recoveryItems || []).length, "the 3-line teaser is not drawn beside the full list");

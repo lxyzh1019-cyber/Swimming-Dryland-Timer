@@ -75,6 +75,9 @@ export function sittingMins(circuits) {
   return cs.length ? Math.max(1, Math.round((estimateSessionSecs(cs) + SESSION_START_SECS) / 60)) : 0;
 }
 
+export const PHYSIO_GROUP = "🩺 Physio stretches";
+export const MORE_GROUP = "More moves";
+
 export function trainingSplit(circuits) {
   const cs = circuits || [];
   if (!cs.length) return { total: 0, warmup: 0, main: 0 };
@@ -309,9 +312,27 @@ const STATUS = {
 
 /* One row per part: what it is, about how long, whether it is done today,
    and what Start does. `allAction` runs whatever is still open, in order. */
-export function partsView({ dayKey, todayIso, sessions, careRec, light, trainedToday }) {
-  const stretchDone = !!careRec || (sessions || []).some(s => s && s.sessionType === "morning"
+export function partsView({ dayKey, todayIso, sessions, careRec, light, trainedToday, spa = false }) {
+  const morningDone = (sessions || []).some(s => s && s.sessionType === "morning"
     && workoutDate([s]) === todayIso && morningPays(s));
+  /* SUNDAY'S TWO PARTS (S1, 15 Dec 2026): the morning stretch, the same as
+     Mon–Sat, then the recovery. Sunday's recovery record is a care record,
+     but it does not hold the stretch, so the stretch is ticked only by its
+     own session. */
+  if (spa) {
+    const recDone = !!careRec;
+    const items = [
+      { key: "stretch", label: "Stretch", icon: "🧘", mins: stretchMins(), done: morningDone,
+        action: "startMorning", arg: "", closed: false, note: "" },
+      { key: "recovery", label: "Recovery", icon: "🌿", mins: sittingMins(assembleCircuits(dayKey, "recovery")),
+        done: recDone, action: "goPart", arg: "recovery", closed: false }
+    ];
+    const open = items.filter(i => !i.done);
+    return { spa: true, items, allDone: open.length === 0,
+      allLabel: open.length === items.length ? "All together" : "Do the rest",
+      allAction: !recDone ? "goChain" : "" };
+  }
+  const stretchDone = !!careRec || morningDone;
   /* A training part is done when the engine has nothing left to run for it —
      asked of planResume, the function GO itself asks, so a part's Start is
      shown exactly when there is work behind it. */
@@ -486,9 +507,9 @@ export function buildTodayVM(state) {
                        skipped: "skipped", missing: "not reached" };
   const slotStyle = (pill) => "width:22px;height:22px;border-radius:50%;flex-shrink:0;display:inline-flex;"
     + "align-items:center;justify-content:center;font-size:13px;font-weight:900;background:" + pill.bg + ";color:" + pill.ink + ";" + (pill.ring ? "box-shadow:inset 0 0 0 2px " + pill.ring + ";" : "");
-  const reviewRows = (b) => {
-    if (!listActuals) return [];
-    const rows = (listPlan.moves || []).filter(m => m.block === b.block && m.circuit === b.name);
+  const reviewRows = (b, plan = listPlan, actuals = listActuals) => {
+    if (!actuals) return [];
+    const rows = (plan.moves || []).filter(m => m.block === b.block && m.circuit === b.name);
     if (!rows.length) return [];
     /* The block's rounds in the order they were trained. Taken from the rows
        rather than counted from 1, because `round` is absolute across sittings
@@ -508,7 +529,9 @@ export function buildTodayVM(state) {
          nowhere at all — the one sentence on the row was round one's. The
          round's own reason follows the verdict, unless it would only repeat it
          (a plain Skip's reason is the word "skipped"). */
-      const slots = roundsInOrder.map((r, i) => {
+      /* Only the rounds the move was planned in: the stretch's warm-up runs in
+         round 1 only, and a second "—" slot would read "not reached". */
+      const slots = roundsInOrder.filter(r => g.perRound.has(r)).map((r, i) => {
         const m = g.perRound.get(r);
         const st = (m && m.status) || "missing";
         const pill = REVIEW_PILL[st] || REVIEW_PILL.missing;
@@ -582,8 +605,14 @@ export function buildTodayVM(state) {
       isBlockSkipped: listActuals && b.performed === 0,
       moves: exs.map(e => ({
         text: e.name + " · " + (e.byReps ? doseLines(e).short : e.dose), cue: e.cue,
-        transfer: e.transfer || ""
-      })),
+        transfer: e.transfer || "",
+        /* The physio's own stretches under one heading (P2, 15 Dec 2026), so
+           Sunday's list shows which moves the physio gave her. */
+        group: e.physio ? PHYSIO_GROUP : ""
+      })).map((m, i, all) => ({ ...m,
+        /* The heading closes: a move after the physio stretches that is not
+           one of them is drawn under "More moves", not under the physio's. */
+        group: m.group || (all.slice(0, i).some(x => x.group === PHYSIO_GROUP) ? MORE_GROUP : "") })),
       /* THE PER-MOVE REVIEW: what counted and why, one line each, for a day
          with a record. See moveReviewReason in js/outcome.js. */
       review: reviewRows(b),
@@ -871,9 +900,9 @@ export function buildTodayVM(state) {
      stretch never counts as training; the main set decides whether the day
      is done. On a Recovery light the day is the stretch and the warm-up, and
      the main set is closed. Today only, and not on Sunday's recovery day. */
-  dayView.parts = (selectedKey === todayKey && !isSpaDay && (status === "today" || status === "done"))
+  dayView.parts = (selectedKey === todayKey && (status === "today" || status === "done"))
     ? partsView({ dayKey: selectedKey, todayIso, sessions, careRec, light: planState.light,
-                  trainedToday: !!(record && record.date === todayIso) })
+                  trainedToday: !!(record && record.date === todayIso), spa: isSpaDay })
     : null;
   if (dayView.parts) {
     dayView.stretchRules = MORNING_RULES || [];
@@ -925,10 +954,10 @@ export function buildTodayVM(state) {
      with the morning stretch, so the peek list starts with it too — its moves,
      doses and tips, the same rows the training blocks have — and the time chip
      says what each sitting takes: the stretch in the morning, the training
-     after practice, never one total for a sitting that does not happen. Not on
-     Sunday's recovery day (no morning stretch) and not on a Recovery-light
-     day, whose care pass already holds the stretch. */
-  const hasStretch = !isSpaDay && !careRec && Array.isArray(MORNING) && MORNING.length > 0
+     after practice, never one total for a sitting that does not happen. Sunday
+     too since S1 (15 Dec 2026): the stretch, then the recovery. Not on a
+     Recovery-light day, whose care pass already holds the stretch. */
+  const hasStretch = (isSpaDay || !careRec) && Array.isArray(MORNING) && MORNING.length > 0
     && !!(dayView.isActive || dayView.isDone || dayView.isPreview || dayView.isMissed);
   if (hasStretch) {
     const sMins = stretchMins();
@@ -938,10 +967,18 @@ export function buildTodayVM(state) {
        itself so the phone's folded list does not hide it. On the day the
        Stretch part row says it. */
     dayView.splitAheadNote = selDayFull.splitCheck && !dayView.parts ? "Split check after the stretch — a grown-up measures" : "";
-    dayView.trainingWord = "training";
+    dayView.trainingWord = isSpaDay ? "recovery" : "training";
     const selIso = edmontonWeekISODates()[selectedKey];
-    const stretchDoneThatDay = !!selIso && (sessions || []).some(s => s && s.sessionType === "morning"
-      && workoutDate([s]) === selIso && morningPays(s));
+    const morningThatDay = !selIso ? [] : (sessions || []).filter(s => s && s.sessionType === "morning"
+      && !s.practice && workoutDate([s]) === selIso);
+    const stretchDoneThatDay = morningThatDay.some(s => morningPays(s));
+    /* THE STRETCH'S OWN REVIEW (R2, 15 Dec 2026). Once the stretch is done
+       its row switches to "Review what you did" like the warm-up and main
+       rows: "17 of 17" and a ✓ per round, scored by the same dayPlanState
+       against the stretch's plan, from that day's stretch sittings. */
+    const mPlan = stretchDoneThatDay ? dayPlanState(selectedKey, { light: "green",
+      circuits: morningCircuits(), rows: morningThatDay.flatMap(s => s.ledger || []) }) : null;
+    const mBlock = mPlan && mPlan.blocks[0];
     const open = !!state.expanded.morning;
     const row = {
       key: "morning", icon: "🧘", name: "Stretch",
@@ -953,11 +990,11 @@ export function buildTodayVM(state) {
         const every = MORNING.length - once;
         return nRounds > 1 ? plural(every, "move") + " × " + nRounds + " rounds" + (once ? " + warm-up once" : "") : plural(MORNING.length, "move");
       })(),
-      doneLabel: "", mins: sMins,
+      doneLabel: mBlock ? mBlock.performed + " of " + mBlock.planned : "", mins: sMins,
 
       isBlockDone: stretchDoneThatDay, isBlockSkipped: false,
       moves: MORNING.map(e => ({ text: e.name + " · " + e.dose, cue: e.cue, transfer: e.transfer || "" })),
-      review: [],
+      review: mBlock ? reviewRows({ block: mBlock.block, name: mBlock.name }, mPlan, true) : [],
       rot: open ? 180 : 0,
       bodyStyle: open ? "padding:2px 15px 13px 56px;" : "max-height:0;overflow:hidden;padding:0 15px 0 56px;"
     };
@@ -1014,7 +1051,10 @@ export function buildTodayVM(state) {
     blocksOpen: !!state.blocksOpen,
     reportSend: reportSendToday(todayKey, todayIso),
     athleteName: settings.athleteName || ATHLETE_DEFAULT,
-    dateLine, statChips, journey, blocks, reviewLegend, week, legend, dayView,
+    dateLine, statChips, journey, blocks,
+    // The stretch's review (R2) can be the only one on the card (a morning before training).
+    reviewLegend: reviewLegend || (blocks.some(b => (b.review || []).length) ? moveReviewLegend() : ""),
+    week, legend, dayView,
     gearLabel, focusCue, coachIconBtnStyle, practiceLinkLabel, practiceHintLine, practiceBtnStyle,
     echoLine, weather,
     heroDecorOn: settings.heroDecorOn !== false,
