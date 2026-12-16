@@ -198,7 +198,7 @@ store.updateSettings({ athleteName: "" });
   ok(sec(r, "days").rows.length === 7 && sec(r, "days").rows.every(x => x[3] === "—"), "seven days, none with a sitting");
   ["stretch", "moves", "recovery", "steps", "split", "body", "answers"].forEach(k =>
     ok(!sec(r, k).rows.length, "an empty " + k + " section has no rows"));
-  ok(r.summary.length === 5 && r.summary[0] === "Stretch days: 0 of 6" && r.summary[4] === "Pain stop: none",
+  ok(r.summary.length === 5 && r.summary[0] === "Stretch days: 0 of 7" && r.summary[4] === "Pain stop: none",
      "the 5-line summary of an empty week: " + r.summary.join(" / "));
   const html = repScreen.reportTables(r);
   ok((html.match(/None this week\./g) || []).length === 7, "an empty section says None this week.");
@@ -273,7 +273,7 @@ ok(R.range.from === W.mon && R.range.to === W.sun, "the range is the week just f
 ok(R.fileName === "Robin week 2026-09-14.html", "the file name: " + R.fileName);
 
 /* ---- the days: stretch, sessions, minutes plan → real (R5) ---- */
-ok(R.stretchDays === 4 && R.summary[0] === "Stretch days: 4 of 6",
+ok(R.stretchDays === 4 && R.summary[0] === "Stretch days: 4 of 7",
    "4 paid stretches Mon–Sat (Thu skipped, Fri practice, next Monday outside)" + show);
 const recs = outcome.dayRecords({ sessions: store.loadSessions(), dayProgress: () => null })
   .filter(r => r.date >= W.mon && r.date <= W.sun);
@@ -288,7 +288,7 @@ ok(rowOf(R, "days", "Mon")[2] === "Green · 3 of 3 rounds", "Monday: green, 3 of
 ok(rowOf(R, "days", "Wed")[2] === "Green · 1 of 3 rounds", "Wednesday stopped in round 2: 1 of 3 rounds");
 ok(rowOf(R, "days", "Sun")[2].includes("Recovery · " + sunMoves + " of " + sunMoves + " moves"), "R3: the Sunday recovery is on its day row");
 ok(rowOf(R, "days", "Fri")[2] === "—", "Friday's practice run is not a session");
-ok(rowOf(R, "days", "Mon")[1] === "✓" && rowOf(R, "days", "Thu")[1] === "—" && rowOf(R, "days", "Sun")[1] === "", "the stretch column: Mon ✓, Thu —, Sun blank");
+ok(rowOf(R, "days", "Mon")[1] === "✓" && rowOf(R, "days", "Thu")[1] === "—" && rowOf(R, "days", "Sun")[1] === "—", "the stretch column: Mon ✓, Thu —, Sun — (S1: Sunday has the stretch too)");
 // Monday: 25 min planned (its saved day plan); real = 24 min training + 10 min stretch.
 ok(rowOf(R, "days", "Mon")[3] === "25 → 34", "R5: Monday plan 25 → real 34 min: " + rowOf(R, "days", "Mon")[3]);
 ok(rowOf(R, "days", "Tue")[3] === "? → 29", "a day with no saved plan shows ? → its real minutes: " + rowOf(R, "days", "Tue")[3]);
@@ -691,7 +691,7 @@ localStorage.clear(); store.migrate();
   ok(B.map(l => l.key).join() === "days,time,stretch,moves,recovery,steps,split,body,answers",
      "one line per report part, in the report's order: " + B.map(l => l.key).join());
   const line = k => B.find(l => l.key === k).value;
-  ok(line("days") === R.sessionDays + " of 7 sessions · " + R.stretchDays + " of 6 stretches · " + R.weekPlanMin + " → " + R.weekRealMin + " min",
+  ok(line("days") === R.sessionDays + " of 7 sessions · " + R.stretchDays + " of 7 stretches · " + R.weekPlanMin + " → " + R.weekRealMin + " min",
      "Days: the My days footer: " + line("days"));
   const mv = sec(R, "moves").rows.reduce((a, r) => [a[0] + Number(r[1]), a[1] + Number(r[2]), a[2] + Number(r[3])], [0, 0, 0]);
   ok(line("moves") === mv[0] + " done · " + mv[1] + " short · " + mv[2] + " missed", "Training: the move table's columns added up: " + line("moves"));

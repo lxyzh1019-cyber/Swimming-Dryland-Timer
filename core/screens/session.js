@@ -59,9 +59,13 @@ function repRing(vm, size, capVh) {
     <div style="font-family:var(--font-display);font-size:${(String(vm.curExDose || "").length > 6 ? (size >= 300 ? 26 : 20) : (size >= 300 ? 50 : 32))}px;font-weight:600;color:var(--ring-work-ink,var(--aqua-ink));text-align:center;line-height:1.05;margin:${size >= 300 ? 8 : 4}px 0;">${vm.curExDose}</div>
     ${vm.sideBig ? `<div data-side-big style="font-weight:900;font-size:${size >= 300 ? 32 : 22}px;line-height:1.1;letter-spacing:var(--ls-loud);color:var(--ring-work-ink,var(--aqua-ink));">${vm.sideBig}</div>` : ""}
     ${vm.showClock ? `<div style="font-weight:900;font-size:${size >= 300 ? 20 : 14}px;color:var(--ring-work-ink,var(--aqua-ink));">⏱ <span id="s-timer-text">${vm.exActualDisplay}</span></div>` : ""}
-    <div style="font-size:13px;font-weight:800;color:var(--ring-work-ink,var(--aqua-ink));margin-top:6px;">${vm.explore ? "No clock here — tap Next when you've had a look" : "Tap the ring when you're done"}</div>
+    <!-- R1 A: after the coach's count the move waits for her Done, and the
+         ring says so (written per tick, see updateSessionTick). -->
+    <div id="s-ring-hint" data-await-done="${vm.awaitDone ? "1" : "0"}" style="font-size:${vm.awaitDone ? 15 : 13}px;font-weight:${vm.awaitDone ? 900 : 800};color:var(--ring-work-ink,var(--aqua-ink));margin-top:6px;text-align:center;">${ringHint(vm)}</div>
   </div>`;
 }
+const ringHint = vm => vm.explore ? "No clock here — tap Next when you've had a look"
+  : vm.awaitDone ? "✋ " + vm.awaitDoneLine : "Tap the ring when you're done";
 
 /* In-session prompt card (intent word / micro-loop) rendered in the ring's spot. */
 function promptCard(vm, size) {
@@ -929,6 +933,13 @@ export function updateSessionTick(vm) {
   set("s-elapsed2", vm.elapsedDisplay);
   const remind = document.querySelector("[data-remind-line]");
   if (remind) remind.textContent = vm.remindLine || "";
+  const hint = document.getElementById("s-ring-hint");
+  if (hint && hint.dataset.awaitDone !== (vm.awaitDone ? "1" : "0")) {
+    hint.dataset.awaitDone = vm.awaitDone ? "1" : "0";
+    hint.textContent = ringHint(vm);
+    hint.style.fontSize = vm.awaitDone ? "15px" : "13px";
+    hint.style.fontWeight = vm.awaitDone ? "900" : "800";
+  }
   const sf = document.getElementById("s-sess-fill");
   if (sf) sf.style.width = vm.sessionTimePct + "%";
   const arc = document.getElementById("s-ring-arc");

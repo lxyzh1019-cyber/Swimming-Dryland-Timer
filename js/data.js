@@ -1,7 +1,7 @@
 /* ============================================================
    CONTENT MODEL — workout data, overload, and static tables.
    Round 16 (Dec 2026): each training day = Warm-up (2 rounds) → Main set
-   (Traffic-Light rounds); a morning stretch card Mon–Sat; Sunday = Spa
+   (Traffic-Light rounds); a morning stretch card every day (Sunday too since 15 Dec 2026); Sunday = Spa
    (recovery only). See the ROUND 16 HOME PLAN section below.
    The AM micro-activation and evening variants were retired with
    the Splash UI rebuild — GO always runs the day's main workout.
@@ -522,7 +522,7 @@ export const TOP7_OF = Object.fromEntries([
   ...[PULL, CALF, NORDIC, STREAMLINE_JUMP_O, SQUAT_JUMP_O, TURN_OUT_O, TURN_IN_O].map(o => [o.name, "Power"]),
   ...[PHYSIO_R1_O, PHYSIO_R2_O, PHYSIO_R3_O].map(o => [o.name, "Physio"])]);
 
-/* ---- the morning stretch (Mon–Sat): the whole list twice, about 13 min ---- */
+/* ---- the morning stretch (every day; Sunday since 15 Dec 2026, S1): the whole list twice, about 13 min ---- */
 /* Two rounds at the SAME total time (owner, 13 Dec 2026, item S): the list
    twice with each hold halved — not twice the time. The warm-up runs in round 1
    only (`rounds: 1`, see exAtRound). Splits are one 45 s hold a round (90 s a
@@ -626,13 +626,19 @@ export const DAYS = {
   }),
   sunday: {
     title: "Spa Sunday — Recovery Only",
-    subtitle: "Foam roll, physio stretches, easy holds",
+    subtitle: "Rope intervals, foam roll, physio stretches, easy hold",
     badge: "SUN", theme: "Recovery", tag: "",
     mantra: "Rest IS training.", poolLoad: "none",
-    defaultLight: "recovery", timeLo: 23, timeHi: 23, spa: true,
-    equipment: ["Foam roller", "Massage gun (parent-operated)", "Mat"],
+    defaultLight: "recovery", timeLo: 30, timeHi: 30, spa: true,
+    equipment: ["Jump rope", "Foam roller", "Massage gun (parent-operated)", "Mat"],
     safety: "Roller slow (2–3 cm/sec), pause on tender spots. NEVER roll the low back or neck. Massage gun is PARENT-OPERATED only, lowest speed, big muscles only.",
     recovery: [
+      /* 15 Dec 2026 (owner, S2): two rope rounds open Jess's Sunday, set up like
+         Jenn's: 500 fast skips, up to 4 min a round, 2 min rest; she taps Done
+         at 500. */
+      { block: "recovery", name: "Rope Intervals", parentWatch: "Loud landings or heels touching down", redFlag: "Slower turns; stay on the toes", transfer: "Fitness and springy ankles for kicks and push-offs", area: 15, work: 480, timedSets: 2, setRest: 120, openEnded: true,
+        dose: "500 fast skips, up to 4 min · 2 rounds, 2 min rest",
+        cue: "500 skips fast; tap Done when you reach 500.", why: "Rope intervals for the legs and lungs." },
       { name: "Foam Roll Calves", parentWatch: "Rolling fast, or holding the breath on a sore spot", redFlag: "Slow down; stop on the spot and breathe", transfer: "Fresh calves for kick and push-offs", area: 15, dose: "60s/side", cue: "Slow, pause on tight spots.", why: "Kick and calf-raise volume lands here." },
       { name: "Foam Roll Quads (or Massage Gun)", parentWatch: "Rolling fast, or holding the breath on a sore spot", redFlag: "Slow down; stop on the spot and breathe", transfer: "Fresh legs for push-offs", area: 8, dose: "60s/side", cue: "Hip to knee, slow.", why: "Jump days." },
       { name: "Foam Roll Glutes", parentWatch: "Rolling fast, or holding the breath on a sore spot", redFlag: "Slow down; stop on the spot and breathe", transfer: "Loose hips for the kick", area: 13, dose: "45s/side", cue: "Sit on it, ankle on the knee, lean to that side.", why: "Bridges and landings." },
@@ -640,13 +646,13 @@ export const DAYS = {
       { name: "Massage Gun Touch-Up", parentWatch: "Gun on the spine or neck, or it hurts", redFlag: "Lowest speed; on the muscle only", transfer: "An easier start to the new week", work: 120, dose: "2 min", cue: "A parent holds it, lowest speed, big muscles only.", why: "Parent only." }
     ],
     recoveryHolds: [
-      X({ name: "Sleeper Stretch at Wall (standing)", searchableName: "Sleeper Stretch at Wall standing", area: 2, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20, sideWord: "arm" }, dose: "3 × 20 s each arm", parentWatch: "Pushing hard, or pain in the front of the shoulder", fix: "Push lighter; stop at 6–7", transfer: "Healthy shoulders for a long swim week", cue: "Side to the wall, upper arm on the wall at shoulder height, elbow bent 90°; the other hand gently pushes the forearm down." }),
-      X({ name: "Half-Kneeling Hip Flexor Stretch", area: 7, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20 }, dose: "3 × 20 s each side", parentWatch: "Low back arches or the chest leans", fix: "Squeeze the back glute; hips forward less", transfer: "A flat body line in the water", cue: "Tuck the bottom in; push the hips forward; low back does not arch." }),
-      X({ name: "Standing Calf Stretch (hands on the wall)", area: 15, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20, sideWord: "leg" }, dose: "3 × 20 s each leg", parentWatch: "Back heel lifts or the knee bends", fix: "Shorter step; heel down", transfer: "Free ankles for the kick", cue: "Back heel down, back knee straight." }),
-      X({ name: "Standing Quad Stretch", area: 8, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20, sideWord: "leg" }, dose: "3 × 20 s each leg", parentWatch: "Knee swings forward or out, or the back arches", fix: "Knees together; hold the wall", transfer: "A loose front of thigh for the kick", cue: "Knees together, stand tall." }),
-      X({ name: "Easy Streamline Hold", area: 2, block: "recovery", driver: "reps", prescription: { reps: 2, holdSeconds: 20 }, dose: "2 × 20 s", parentWatch: "Shoulders shrug or the back arches", fix: "Arms lower; relax the shoulders", transfer: "Streamline with high hips", cue: "Long and relaxed." }),
-      X({ name: "Easy Single-Leg Balance", area: 10, block: "recovery", driver: "time", work: 40, eachSide: true, dose: "20 s each leg", parentWatch: "The arch drops or the foot rolls in", fix: "Hand on a wall; shorter hold", transfer: "Steady feet for the wall push-off", cue: "Quiet foot." }),
-      X({ name: "Crocodile Breathing", area: 12, block: "recovery", driver: "time", work: 120, dose: "2 min", parentWatch: "Chest or shoulders rise instead of the back", fix: "Hands under the forehead; slower breaths", transfer: "Calm breathing for long sets", cue: "On the tummy; breathe in so the back rises, out slowly." })
+      X({ name: "Sleeper Stretch at Wall (standing)", physio: true, searchableName: "Sleeper Stretch at Wall standing", area: 2, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20, sideWord: "arm" }, dose: "3 × 20 s each arm", parentWatch: "Pushing hard, or pain in the front of the shoulder", fix: "Push lighter; stop at 6–7", transfer: "Healthy shoulders for a long swim week", cue: "Side to the wall, upper arm on the wall at shoulder height, elbow bent 90°; the other hand gently pushes the forearm down." }),
+      X({ name: "Half-Kneeling Hip Flexor Stretch", physio: true, area: 7, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20 }, dose: "3 × 20 s each side", parentWatch: "Low back arches or the chest leans", fix: "Squeeze the back glute; hips forward less", transfer: "A flat body line in the water", cue: "Tuck the bottom in; push the hips forward; low back does not arch." }),
+      X({ name: "Standing Calf Stretch (hands on the wall)", physio: true, area: 15, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20, sideWord: "leg" }, dose: "3 × 20 s each leg", parentWatch: "Back heel lifts or the knee bends", fix: "Shorter step; heel down", transfer: "Free ankles for the kick", cue: "Back heel down, back knee straight." }),
+      X({ name: "Standing Quad Stretch", physio: true, area: 8, block: "recovery", driver: "reps", prescription: { reps: 3, sides: 2, holdSeconds: 20, sideWord: "leg" }, dose: "3 × 20 s each leg", parentWatch: "Knee swings forward or out, or the back arches", fix: "Knees together; hold the wall", transfer: "A loose front of thigh for the kick", cue: "Knees together, stand tall." }),
+      X({ name: "Easy Streamline Hold", area: 2, block: "recovery", driver: "reps", prescription: { reps: 2, holdSeconds: 20 }, dose: "2 × 20 s", parentWatch: "Shoulders shrug or the back arches", fix: "Arms lower; relax the shoulders", transfer: "Streamline with high hips", cue: "Long and relaxed." })
+      // 15 Dec 2026 (owner, S3): Easy Single-Leg Balance (too easy, already in
+      // the warm-up) and Crocodile Breathing (needs no training time) dropped.
     ],
     blocks: { warmup: [], main: [] },
     prepMenu: []

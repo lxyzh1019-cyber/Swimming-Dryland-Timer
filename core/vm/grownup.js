@@ -112,7 +112,7 @@ export function reportBrief(model) {
   const pain = String(model.summary[4] || "").replace(/^Pain stop:\s*/, "");
   return [
     { key: "days", icon: "📅", label: "Days",
-      value: model.sessionDays + " of 7 sessions · " + model.stretchDays + " of 6 stretches · " + model.weekPlanMin + " → " + model.weekRealMin + " min" },
+      value: model.sessionDays + " of 7 sessions · " + model.stretchDays + " of 7 stretches · " + model.weekPlanMin + " → " + model.weekRealMin + " min" },
     { key: "time", icon: "⏱", label: "Time vs plan", warn: over.length > 0 || repeats.length > 0,
       value: (over.length ? over[0][0] + " " + over[0][1] + " (" + String(over[0][2]).toLowerCase() + ")"
         + (over.length > 1 ? " · " + (over.length - 1) + " more over plan" : "") : "Every move on plan")

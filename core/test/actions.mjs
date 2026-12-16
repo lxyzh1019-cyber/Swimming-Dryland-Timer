@@ -603,7 +603,7 @@ resetGateState();
   const d = shared[1];
   ok(d && d.files.length === 1 && d.files[0].name === "Robin week " + week.from + ".html" && /^<!DOCTYPE html>/.test(d.files[0].text),
      "the share carries one HTML file, <Name> week <Monday>.html");
-  ok(d.text.split("\n").length === 5 && /^Stretch days: \d of 6$/.test(d.text.split("\n")[0]), "and the 5-line summary as its text");
+  ok(d.text.split("\n").length === 5 && /^Stretch days: \d of 7$/.test(d.text.split("\n")[0]), "and the 5-line summary as its text");
   ok(isSent() && main.state.myWeek.sent && main.state.reportMailOpened === week.from, "a finished share marks the week sent");
   await main.actions.sendMyWeek();
   ok(shared.length === 2, "a sent week does not send again");

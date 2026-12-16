@@ -718,3 +718,23 @@ Owner (14 Dec): "the overview is too much details … I cannot find the version 
 
 - Test changes: `core/test/tight.mjs` (the still-tight card is checked on Analytics; the Overview's Needs you names the spot), `core/test/interaction.mjs` and `core/test/design.mjs` (the report card is on the Weekly report tab; seven tabs; every tab button at the 48 px floor).
 - Kept: every number the old Overview showed is on the Overview as a line or tile, or on the Weekly report / Analytics tab; `guAlerts` stays in the VM (the flags), drawn by the flags card.
+
+## Round 2026-12-15 — Sunday stretch, physio holds, Done wait, stretch review (owner's S1–S3, P1–P3, R1 A, R2)
+Owner (15 Dec): "the stretch from physio is missing on Sunday exercise"; "add two rounds of jumping ropes to Jess"; "for the exercise by reps, why there is no completion button after the planed time?"; the stretch-review gap. Every item listed and approved: "All approve, A for R1 build". Branch `claude/sunday-reps-review` in both repos; `core/` identical; sw.js v49 → v50. Built in a claude.ai session (no hooks: rules v3.3.7 read by hand).
+
+| ID | Problem | Fix | Proof |
+|---|---|---|---|
+| S1 | No morning stretch on Sunday | Sunday parts Stretch + Recovery, "All together", stretch row first; report "x of 7" | `core/test/sundayreps.mjs`; browser: stretch ran 894 s, then "Do the rest" opened the Body Check |
+| S2 | Jess had no rope on Sunday (swim) | Rope Intervals first, 2 rounds, gear "Jump rope" | sundayreps.mjs; `test/smoke.mjs` Sunday list |
+| S3 | Easy holds she does all week on Sunday too | Dropped (swim: Easy Single-Leg Balance, Crocodile Breathing; skate: Superman Hold) | smoke.mjs Sunday list |
+| P1 | Physio holds listed as "3 each arm · 6 reps in total" | "3 × 20 s each arm" in lists and on the ring | sundayreps.mjs (every hold with a total); browser ring |
+| P2 | Physio stretches not marked | "🩺 Physio stretches" heading, "More moves" after; timer label | sundayreps.mjs; browser list and timer |
+| P3 | Towel Toe Curl "each side" | "each foot" | sundayreps.mjs |
+| R1 A | A counted move ended at the coach's last number | Waits for Done, reminder every 15 s, 60 s cap, `noDoneTap` | sundayreps.mjs (7 s tap recorded; 60 s cap, 3 reminders); browser: "✋ Finished? Tap Done", still waiting 20 s later, tap ends it |
+| R2 | Stretch row kept the plan list once done | Review: "17 of 17", ✓ per round, warm-up one slot | sundayreps.mjs; browser: 9 rows, slots 1 + 8 × 2 |
+
+- Effect to know: Sunday 22.9 → 29.9 min (rope 2 rounds in, 2 holds out); `test/rev9-day-baseline.json` re-frozen for Sunday only. Every counted move now waits for Done after its count, so a kid who never taps Done adds up to 60 s per counted move (shown as over plan, marked `noDoneTap`).
+- Test changes: `core/test/harness.mjs` runSession taps Done when a move waits (opt out: `waitForDone`); `core/test/dayrecords.mjs` (Sunday menu 11/12 moves; the stretch row first); `core/test/report.mjs` and `core/test/actions.mjs` ("of 7"; Sunday's stretch cell "—"); `test/smoke.mjs` (Sunday list, minutes, dropped moves).
+- Not changed (not approved): the stale "26 min stretch" chip line in the 11 Dec section of FEATURES.md (item C), the CI-order lesson (D), Library group folds (E).
+- Review pass (independent agent, central reviewer instructions v3.3.7; 6 findings). Fixed: Skip during the Done wait ended a finished move as skipped, STOP lost it (now done / saved); a part-done Sunday recovery showed "✓ Done" (now its Start finishes it, "Finish recovery" stays); a Sunday seen ahead had no stretch row (now has); Drop Landing (5, hold 2 s) did not wait (now any hold under 5 s is a counted move); proof screenshots re-shot from the current build. The "More moves" heading (new words, added so the physio heading closes) was approved by the owner on 15 Dec: "A". Test change: `core/test/daytime.mjs` "no stretch on the recovery day" became "the stretch row and chip on the recovery day too" (S1).
+
