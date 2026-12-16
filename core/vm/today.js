@@ -320,17 +320,19 @@ export function partsView({ dayKey, todayIso, sessions, careRec, light, trainedT
      but it does not hold the stretch, so the stretch is ticked only by its
      own session. */
   if (spa) {
-    const recDone = !!careRec;
+    // A partly done recovery is not done: its row keeps a Start (Finish).
+    const recDone = !!careRec && !!careRec.careComplete;
     const items = [
       { key: "stretch", label: "Stretch", icon: "🧘", mins: stretchMins(), done: morningDone,
         action: "startMorning", arg: "", closed: false, note: "" },
       { key: "recovery", label: "Recovery", icon: "🌿", mins: sittingMins(assembleCircuits(dayKey, "recovery")),
-        done: recDone, action: "goPart", arg: "recovery", closed: false }
+        done: recDone, action: careRec ? "goSession" : "goPart", arg: careRec ? dayKey : "recovery", closed: false }
     ];
     const open = items.filter(i => !i.done);
     return { spa: true, items, allDone: open.length === 0,
       allLabel: open.length === items.length ? "All together" : "Do the rest",
-      allAction: !recDone ? "goChain" : "" };
+      // Once a recovery is saved the card's own button (Finish recovery / Do it again) stays.
+      allAction: !careRec ? "goChain" : "" };
   }
   const stretchDone = !!careRec || morningDone;
   /* A training part is done when the engine has nothing left to run for it —
@@ -958,7 +960,7 @@ export function buildTodayVM(state) {
      too since S1 (15 Dec 2026): the stretch, then the recovery. Not on a
      Recovery-light day, whose care pass already holds the stretch. */
   const hasStretch = (isSpaDay || !careRec) && Array.isArray(MORNING) && MORNING.length > 0
-    && !!(dayView.isActive || dayView.isDone || dayView.isPreview || dayView.isMissed);
+    && !!(dayView.isActive || dayView.isDone || dayView.isPreview || dayView.isMissed || (isSpaDay && dayView.isRest));
   if (hasStretch) {
     const sMins = stretchMins();
     const nRounds = morningRounds();

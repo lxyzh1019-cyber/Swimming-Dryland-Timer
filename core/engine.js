@@ -121,7 +121,7 @@ function blankSession() {
     blocksCompleted: 0, expectedByRound: {},
     repsCounted: 0, repsTarget: 0, repNow: 0, repsReachedCap: 0, segmentsDone: 0, segmentsPlanned: 0,
     // R1 A (15 Dec 2026): the count is over and the move waits for her Done.
-    awaitDone: false, noDoneTap: false,
+    awaitDone: false, noDoneTap: false, countDoneAtStop: false,
     sideLabel: "", sideName: "", segmentLabel: "",
     /* Live coach state. The engine has always known all of this; it just never
        said it out loud anywhere she could see. Speech may announce it, but the
@@ -921,8 +921,12 @@ async function offerExtraReps(p, stopped) {
    ends as before, marked `noDoneTap` on its row. */
 export const DONE_WAIT_SECS = 60;
 export const DONE_REMIND_SECS = 15;
+/* A hold of HOLD_CLOCK_SECS or more is a hold counted by the clock (the
+   physio's 20 s, the Pallof 10 s) and ends with its clock. A short hold on a
+   counted rep (a landing stuck for 2 s) is still a counted move and waits. */
+export const HOLD_CLOCK_SECS = 5;
 export function waitsForDone(p) {
-  return !!p && !(p.holdSeconds > 0) && !p.repsHigh && !p.keepGoingSeconds;
+  return !!p && !(p.holdSeconds >= HOLD_CLOCK_SECS) && !p.repsHigh && !p.keepGoingSeconds;
 }
 async function awaitDoneTap(stopped) {
   sess.awaitDone = true;
@@ -1097,6 +1101,9 @@ async function runPrescribedReps(ex) {
 
   let result = await finished;
   stopped = true;
+  /* STOP while the move waits for Done: the count was already complete, so
+     the caller still writes the move's row before the session ends. */
+  sess.countDoneAtStop = result === "abort" && !!sess.awaitDone;
   sess.awaitDone = false;
   if (remindTimer) clearInterval(remindTimer);
   sess.remindLeft = null; sess.remindMax = null;
@@ -2884,7 +2891,19 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
       if (wentBack()) { back(); continue; }
       resetExerciseClock();
       const result = await runPrescribedReps(ex);
-      if (result === "abort") return finalize(false);
+      if (result === "abort") {
+        /* R1 A: stopped during the wait for Done — the count she finished is
+           kept, the same as when the move ended at the count. */
+        if (sess.countDoneAtStop) {
+          sess.countDoneAtStop = false;
+          const row = recordExercise(ex, circuit, ci, ei, absRound, false);
+          row.planSecs = Math.round((Number(st.planSecs) || 0) + (s === 0 ? FIRST_STEP_LEAD_SECS : 0));
+          row.planWorkSecs = Math.round(workPlanSecs(ex));
+          recordStepRow(s, row, false);
+          if (circuit.block === "main") commitRoundIfDone(ci, absRound);
+        }
+        return finalize(false);
+      }
       if (result === "back" || wentBack()) { back(); continue; }
     } else {
       sess.timerSecs = work; sess.timerMax = work;
@@ -3805,6 +3824,9 @@ export function skipCurrentExercise() {
   // "skip the wait", not "log the exercise that just finished as skipped".
   // A move's lead-in is the move under way: Skip there skips it.
   if (!["work", "reps", "sideswitch"].includes(sess.phase) && !(sess.phase === "getready" && sess.leadIn)) { advance(); return; }
+  /* R1 A: Skip while the move waits for Done — the count is complete, so it
+     ends as Done, not as a skipped move. */
+  if (sess.awaitDone && sess.phase === "reps" && sess.byRepsResolver) { sess.byRepsResolver("done"); return; }
   if (sess.currentEx) {
     // Tagged with the step, so "back a move" can take the skip off the list
     // when she goes back and does it after all.

@@ -116,9 +116,36 @@ restore();
   ok(R.stretchDays >= 1 && /^Stretch days: \d of 7$/.test(R.summary[0]), "S1: the report counts Sunday's stretch, of 7: " + R.summary[0]);
 }
 
+/* ---- S1: a part-done Sunday recovery, and Sunday seen ahead ---------------- */
+{
+  localStorage.clear(); store.migrate();
+  restore = pinClock(sunIso + "T16:00:00Z");
+  // STOP after the third move: the recovery is saved part done.
+  let n = 0, last = null;
+  await runSession({ dayKey: "sunday", light: "recovery", wipe: false }, { onTick: (ms, s) => {
+    answer(s);
+    const nm = s.currentEx && s.currentEx.name;
+    if (nm && nm !== last) { last = nm; n++; if (n === 4) engine.endEarly(); }
+  } });
+  restore();
+  restore = pinClock(sunIso + "T18:00:00Z");
+  const vm = tvm.buildTodayVM({ selectedDay: "sunday", expanded: {}, isWide: true });
+  const rec = vm.dayView.parts && vm.dayView.parts.items[1];
+  ok(rec && !rec.done && rec.action === "goSession", "S1: a part-done recovery is not ticked; its Start finishes it (" + JSON.stringify(rec && { done: rec.done, action: rec.action }) + ")");
+  same(vm.dayView.ctaLabel, "Finish recovery", "S1: the big button stays Finish recovery");
+  restore();
+  // Monday looking ahead at Sunday: the stretch row and chip are there.
+  restore = pinClock("2026-12-14T16:00:00Z");
+  localStorage.clear(); store.migrate();
+  const ahead = tvm.buildTodayVM({ selectedDay: "sunday", expanded: {}, isWide: true });
+  ok(ahead.blocks[0] && ahead.blocks[0].key === "morning" && /min stretch$/.test(ahead.dayView.stretchLabel || ""),
+     "S1: Sunday seen ahead shows the stretch row and chip, as Mon–Sat do");
+  restore();
+}
+
 /* ---- R1: a counted move waits for Done --------------------------------- */
 const findRepMove = (s) => s.awaitDone && s.currentEx && s.currentEx.byReps;
-async function runWait(tapAfter) {
+async function runWait(tapAfter, action = null) {
   localStorage.clear(); store.migrate();
   spoken.length = 0;
   let first = null, firstStep = null, waitStart = null, sawRing = false, tapped = false;
@@ -135,7 +162,12 @@ async function runWait(tapAfter) {
       }
       // Only the first wait is watched; every later one is tapped at once.
       if (s.stepIdx !== firstStep) { engine.advance(); return; }
-      if (tapAfter != null && !tapped && s.exElapsed - waitStart >= tapAfter) { tapped = true; engine.advance(); }
+      if (tapAfter != null && !tapped && s.exElapsed - waitStart >= tapAfter) {
+        tapped = true;
+        if (action === "skip") engine.skipCurrentExercise();
+        else if (action === "stop") engine.endEarly();
+        else engine.advance();
+      }
     }
   });
   const sess = store.loadSessions().slice(-1)[0];
@@ -157,6 +189,20 @@ async function runWait(tapAfter) {
   same(b.said.filter(l => l === "Tap Done when you've finished.").length, 3, "R1: the coach reminds her every 15 s (15, 30, 45)");
   ok(b.said.includes("Finished? Tap Done."), "R1: and asks once when the count ends");
   same(b.row.status, "done", "R1: the count was full, so the move still counts as done");
+}
+{
+  // Skip while waiting: the count was complete, so the move is done, not skipped.
+  const c = await runWait(3, "skip");
+  ok(c.row && c.row.status === "done", "R1: Skip during the wait keeps the finished move as done (" + (c.row && c.row.status) + ")");
+  // STOP while waiting: the session ends, and the finished move is still saved.
+  const d = await runWait(3, "stop");
+  ok(d.row && d.row.status === "done", "R1: STOP during the wait still saves the finished move (" + (d.row && d.row.status) + ")");
+}
+{
+  // A landing stuck for 2 s is a counted move: it waits. A 10 s or 20 s hold does not.
+  const p = n => data.exPrescription(store.allPlanMoves().map(([, e]) => e).find(e => e.name === n));
+  ok(engine.waitsForDone(p("Drop Landing from a 20 cm Box")), "R1: Drop Landing (5, hold 2 s) waits for Done");
+  ok(!engine.waitsForDone(p("Standing Quad Stretch")), "R1: a 20 s hold ends with its clock");
 }
 {
   // A hold counted by the clock does not wait.

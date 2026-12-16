@@ -204,7 +204,8 @@ for (const d of training) {
 }
 for (const d of Object.keys(data.DAYS).filter(k => data.DAYS[k].spa)) {
   const vm = tvm.buildTodayVM({ selectedDay: d, expanded: {}, isWide: true });
-  ok(!vm.blocks.some(b => b.key === "morning") && !vm.dayView.stretchLabel, d + ": no stretch on the recovery day");
+  // S1 (15 Dec 2026): Sunday has the morning stretch too (was: none on the recovery day).
+  ok(vm.blocks[0] && vm.blocks[0].key === "morning" && /min stretch$/.test(vm.dayView.stretchLabel || ""), d + ": the stretch row and chip on the recovery day too");
   /* Item 8: what a "still tight" round costs, named before the day. */
   const t = engine.tightExtraPlan(engine.assembleCircuits(d, "recovery"));
   ok(t.asks > 0 && t.maxRounds === t.asks * engine.TIGHT_MAX_EXTRA, d + ": every asking move can add " + engine.TIGHT_MAX_EXTRA + " rounds");
