@@ -4,7 +4,7 @@
    history, journey XP, and live Edmonton dates.
    ============================================================ */
 
-import { DAYS, WEEK_ORDER, DAY_SHORT, DAY_LONG, LADDER, RANK_LORE, BLOCK_META, BLOCK_LABEL, levelCost, fmtXp, overloadWeek, doseLines } from "../data.js";
+import { DAYS, WEEK_ORDER, DAY_SHORT, DAY_LONG, LADDER, RANK_LORE, BLOCK_META, BLOCK_LABEL, levelCost, fmtXp, overloadWeek, doseLines, roundDoseLine, exAtRound } from "../data.js";
 import { SKILL_BLOCK, ATHLETE_DEFAULT, COPY, EMOJI } from "../sport.js";
 import { settings, loadSessions, loadJourney, levelFromXp, morningPays, reportSentFor, sundayRecoveryDone } from "../store.js";
 /* STREAK_WORK_FRACTION is imported, not re-typed. This file used to carry a
@@ -20,7 +20,7 @@ import { settings, loadSessions, loadJourney, levelFromXp, morningPays, reportSe
    re-derive completion, rounds, minutes, XP or the streak from a session row. */
 import { dayRecords, scheduleStreak, STREAK_WORK_FRACTION, moveReviewLegend } from "../outcome.js";
 import { edmontonDayKey, edmontonWeekDates, edmontonWeekISODates, todayISODate, plural, kidButton, reportWeek } from "../util.js";
-import { assembleCircuits, estimateSessionSecs, planResume, dayPlanState, morningCircuits, morningRounds, circuitsForParts, SESSION_START_SECS, tightExtraPlan } from "../engine.js";
+import { assembleCircuits, estimateSessionSecs, planResume, dayPlanState, morningCircuits, morningRounds, circuitsForParts, SESSION_START_SECS, tightExtraPlan, roundNumber } from "../engine.js";
 import { workoutDate } from "../outcome.js";
 import { MORNING_RULES, MORNING } from "../data.js";
 
@@ -73,6 +73,15 @@ export function planStats(dayKey, light = null) {
 export function sittingMins(circuits) {
   const cs = circuits || [];
   return cs.length ? Math.max(1, Math.round((estimateSessionSecs(cs) + SESSION_START_SECS) / 60)) : 0;
+}
+
+/* How many of a circuit's rounds a move runs in (a round variant or a
+   station with fewer rounds runs in fewer). */
+export function roundsRun(circuit, ex) {
+  const n = (circuit && circuit.rounds) || 1;
+  let k = 0;
+  for (let r = 1; r <= n; r++) if (exAtRound(ex, roundNumber(circuit, r))) k++;
+  return k;
 }
 
 export const PHYSIO_GROUP = "🩺 Physio stretches";
@@ -606,7 +615,8 @@ export function buildTodayVM(state) {
       isBlockDone: listActuals && b.planned > 0 && b.done >= b.planned,
       isBlockSkipped: listActuals && b.performed === 0,
       moves: exs.map(e => ({
-        text: e.name + " · " + (e.byReps ? doseLines(e).short : e.dose), cue: e.cue,
+        /* P-B: a move counted per round says its round and the day's total. */
+        text: e.name + " · " + ((e.byReps && roundDoseLine(e, roundsRun(circuit, e))) || (e.byReps ? doseLines(e).short : e.dose)), cue: e.cue,
         transfer: e.transfer || "",
         /* The physio's own stretches under one heading (P2, 15 Dec 2026), so
            Sunday's list shows which moves the physio gave her. */

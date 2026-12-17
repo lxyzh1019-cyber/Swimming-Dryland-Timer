@@ -644,7 +644,6 @@ export function stepPlanSecs(circuits) {
   const roundRest = configuredRoundRest();
   let pending = 0;
   (circuits || []).forEach((c, ci) => {
-    const anyChange = c.exercises.some(e => Number.isFinite(e.change));
     for (let r = 1; r <= c.rounds; r++) {
       let lastChange = null;
       c.exercises.forEach(station => {
@@ -655,7 +654,8 @@ export function stepPlanSecs(circuits) {
         pending = gap; lastChange = gap;
       });
       if (lastChange != null) pending -= lastChange;
-      if (r < c.rounds) pending += lastChange != null && anyChange ? lastChange : roundRest;
+      // R-A (16 Dec 2026): every round rests the round-rest setting (15 s).
+      if (r < c.rounds) pending += roundRest;
     }
     if (ci < circuits.length - 1) pending += configuredSectionRest();
   });
@@ -690,9 +690,9 @@ export function estimateSessionSecs(circuits) {
       });
       // Rest between moves: the gap after every move but the last of the round.
       total += Math.max(0, restAfter - (lastChange == null ? 0 : lastChange));
-      // A round whose moves set a change time rests that long between rounds
-      // too (round 16, Q4); any other round rests the round-rest setting.
-      if (r < c.rounds) total += lastChange != null && c.exercises.some(e => Number.isFinite(e.change)) ? lastChange : roundRest;
+      // Every round rests the round-rest setting (R-A, 16 Dec 2026: 15 s; it
+      // was the station change, 10 s, in the main set since round 16).
+      if (r < c.rounds) total += roundRest;
     }
   });
   total += Math.max(0, circuits.length - 1) * configuredSectionRest();
@@ -867,7 +867,10 @@ export function segmentGapsSecs(ex, p) {
   const gaps = Math.max(0, (p.segments || 1) - 1);
   const setGaps = Math.max(0, (p.sets || 1) - 1);
   const extra = ex && ex.setRest ? ex.setRest - SIDE_SWITCH_BUFFER : 0;
-  return gaps * SIDE_SWITCH_BUFFER + Math.min(setGaps, gaps) * extra;
+  // P-B: a move with `sideRest` waits up to that long before its second side.
+  const sideGaps = Math.max(0, (p.sides || 1) - 1) * (p.sets || 1) * (p.dirs || 1);
+  const sideExtra = ex && ex.sideRest ? ex.sideRest - SIDE_SWITCH_BUFFER : 0;
+  return gaps * SIDE_SWITCH_BUFFER + Math.min(setGaps, gaps) * extra + Math.min(sideGaps, gaps) * sideExtra;
 }
 
 async function segmentBreak(seg) {
@@ -879,14 +882,18 @@ async function segmentBreak(seg) {
      seconds ran on. Every side, direction and set of every rep move passes
      through here. */
   const switchSince = Date.now();
-  const line = seg.transition === "side"      ? (seg.sideName ? `Nice. Switch to the ${seg.sideName} — five to reset.` : "Nice. Switch sides — five to reset.")
+  const sideRest = sess.currentEx && sess.currentEx.sideRest;
+  const line = seg.transition === "side" && sideRest
+                                              ? `Other ${(sess.currentEx.prescription && sess.currentEx.prescription.sideWord) || "side"} — go when you're ready.`
+             : seg.transition === "side"      ? (seg.sideName ? `Nice. Switch to the ${seg.sideName} — five to reset.` : "Nice. Switch sides — five to reset.")
              : seg.transition === "direction" ? "Nice. Other direction — five to reset."
              : (sess.currentEx && sess.currentEx.setRest && sess.currentEx.setRest !== SIDE_SWITCH_BUFFER)
                ? `Nice. Next set — ${sess.currentEx.setRest} seconds to reset.`
                :                                  "Nice. Next set — five to reset.";
   await speakAndWait(line);
   const isSet = seg.transition !== "side" && seg.transition !== "direction";
-  const gap = isSet && sess.currentEx && sess.currentEx.setRest ? sess.currentEx.setRest : SIDE_SWITCH_BUFFER;
+  const gap = isSet && sess.currentEx && sess.currentEx.setRest ? sess.currentEx.setRest
+    : seg.transition === "side" && sideRest ? sideRest : SIDE_SWITCH_BUFFER;
   return countdown(gap, { since: switchSince });
 }
 
@@ -3103,9 +3110,9 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
         if (wentBack()) { back(); continue; }
         if (voiceOn()) speakIfIdle("Did that feel different from the first round? Just ask yourself.");
         const leadTime = upcomingEx && HARD_EXERCISES.has(upcomingEx.name) ? 8 : 5;
-        // A round of stations with a change time rests that long between
-        // rounds too (round 16, Q4: 10 s); other rounds keep the setting.
-        const roundGap = Number.isFinite(ex.change) ? ex.change : configuredRoundRest();
+        // R-A (16 Dec 2026): every round rests the round-rest setting, 15 s
+        // (the main set used its 10 s station change since round 16).
+        const roundGap = configuredRoundRest();
         const result = await countdown(roundGap + setupSecs(upcomingEx), {
           since: restSince,
           onTick: (rem) => {

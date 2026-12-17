@@ -19,7 +19,7 @@ const ok = (cond, msg) => { if (!cond) throw new Error("FAIL: " + msg); passed++
 const same = (a, b, msg) => ok(a === b, msg + " (got " + JSON.stringify(a) + ", wanted " + JSON.stringify(b) + ")");
 
 /* The app's own defaults, not the harness's short test rests. */
-const DEFAULTS = { exerciseRestSeconds: 5, roundRestSeconds: 25, sectionRestSeconds: 30 };
+const DEFAULTS = { exerciseRestSeconds: 5, roundRestSeconds: 15, sectionRestSeconds: 30 };   // R-A: 15 s between rounds
 const useDefaults = () => store.updateSettings({ ...DEFAULTS, coachVoiceOn: false, cloudMirror: false });
 
 /* Every question answered at once, the way a quick kid does. */
