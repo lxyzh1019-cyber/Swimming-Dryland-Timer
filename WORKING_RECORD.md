@@ -754,3 +754,18 @@ Owner (16 Dec): "3+3 seems 3 per round, and only 2 rounds"; chose P-B ("6 per ro
 - Review pass (independent agent, central reviewer instructions v3.3.7; 7 findings). Fixed: the calf's pause button now reads "▶ Go" (screenshot during the pause); the calf's long line keeps its tempo; a red or yellow day still shows "· N today" (tests for green, yellow, red); quiz cards back to the old exact tips; unused `ROUND_REST` and the stale `STATION_CHANGE` comment removed; `core/test/daytime.mjs` runs at the shipped 15 s; more pins (ring sub, spoken dose, exact Pull-Ups and calf lines); `roundsRun` numbers rounds with `roundNumber`. Owner's call: Pull-Ups `fix` "Count clean reps only; rest 10 s if needed, then finish the round" (was "… rest, then set 2"), and the calf's and 90/90's Library/report line ("10 a round (5 each leg) · 3-3-1 tempo", "12 a round (6 each way)").
 
 - PR #98 (sister: Figure-Skate-Dryland-Timer#71). The first CI run failed only at the feature check: the PR text left out two map lines ("Finish screen", "Stretch finish title" — `core/vm/session.js` changed); the text was corrected, then this commit re-ran CI.
+
+## Round 2026-12-17 — round breaks per block (warm-up 10 s, main 25 s, stretch 15 s)
+Owner (17 Dec): "warm up round 10s rest time and main group 25s rest time". Approved scope: warm-up round break 10 s, main-set round break 25 s, morning-stretch round break stays 15 s; nothing else. Branch `claude/magical-brahmagupta-buxafd` in both repos; `core/` identical; sw.js v51 → v52. Built in a cloud session with both repos (no hooks: rules v3.3.7 read by hand).
+
+| Item | Before | After | Proof |
+|---|---|---|---|
+| Round break | One setting, 15 s, every block | `warmupRoundRestSeconds` 10, `mainRoundRestSeconds` 25, `roundRestSeconds` 15 (stretch); `configuredRoundRestFor(block)` | `core/test/roundlabels.mjs` (defaults, clamp, old settings object, old backup, estimate, per-move plan, runner) |
+| Timer, time chips, per-move plan | All read `configuredRoundRest()` | All read `configuredRoundRestFor(block)` | roundlabels.mjs; `core/test/daytime.mjs` at the shipped rests |
+| Grown-up Zone | "Rest between rounds" | Three steppers (warm-up, main, morning-stretch rounds), step 5, 10–90 | `core/test/grownup.mjs` |
+
+- Effect to know: Mon–Sat green +15 s, yellow +5 s, red −5 s (Monday green 1448 → 1463 s); Sunday and the morning stretch (767 s) the same. `test/rev9-day-baseline.json`: seconds re-frozen, keys and doses untouched.
+- No migration. A round rest a grown-up changed before (for example 40 s) now applies to the morning stretch only; the warm-up and the main set start at 10 / 25 on every device.
+- Test changes: the short test rests in `core/test/harness.mjs`, `invariants.mjs`, `dayrecords.mjs` (and swim's `test/smoke.mjs`) set the two new keys to the same short value, so those suites run as before.
+- Sister: Figure-Skate-Dryland-Timer, same branch.
+- Review pass (reviewer-light, central reviewer instructions v3.3.7; 7 findings, none blocking). Fixed: an empty (null) saved value reads the default, not the 10 s floor; an odd block name reads the stretch's setting; the estimate-against-runner check no longer compares a number with itself; a stale "10 s … between rounds" line in FEATURES.md. Open, for the device check: with the voice on, the coach's lines may crowd the 10 s warm-up break (the "Get ready for …" cue).

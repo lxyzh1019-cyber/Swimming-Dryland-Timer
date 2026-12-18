@@ -182,7 +182,13 @@ export const DEFAULT_SETTINGS = {
      who needed one. A grown-up can set it to Normal in Coaching settings. */
   voiceSpeed: "slow",
   exerciseRestSeconds: 5,
-  roundRestSeconds: 15,     // R-A (16 Dec 2026): 15 s between rounds (was 25)
+  /* Round breaks, one setting per block (17 Dec 2026, owner: "warm up round
+     10s rest time and main group 25s rest time"). roundRestSeconds (R-A, 16 Dec
+     2026: 15 s) now serves the morning stretch and any other block with more
+     than one round. See configuredRoundRestFor. */
+  roundRestSeconds: 15,
+  warmupRoundRestSeconds: 10,
+  mainRoundRestSeconds: 25,
   sectionRestSeconds: 30,   // NEW (block break; old app hardcoded 8s)
   secondsPerRep: 3,
   coachVoiceOn: true,       // legacy single switch — migrated into the three below
@@ -317,10 +323,19 @@ export function configuredExerciseRest() {
   const v = Number(settings.exerciseRestSeconds);
   return Math.min(120, Math.max(MIN_REST, Number.isFinite(v) ? Math.round(v) : DEFAULT_SETTINGS.exerciseRestSeconds));
 }
-export function configuredRoundRest() {
-  const v = Number(settings.roundRestSeconds);
-  return Math.min(180, Math.max(10, Number.isFinite(v) ? Math.round(v) : DEFAULT_SETTINGS.roundRestSeconds));
+/* The break between two rounds of a block (17 Dec 2026): the warm-up and the
+   main set each have their own setting (10 s and 25 s); every other block —
+   the morning stretch — rests roundRestSeconds (15 s). A saved settings object
+   from before the two new keys reads their defaults (loadSettings). */
+const ROUND_REST_KEY = { warmup: "warmupRoundRestSeconds", main: "mainRoundRestSeconds" };
+export function configuredRoundRestFor(block) {
+  const key = Object.hasOwn(ROUND_REST_KEY, block) ? ROUND_REST_KEY[block] : "roundRestSeconds";
+  // A missing value (null, "") reads the default, not Number(null) = 0 → 10 s.
+  const raw = settings[key];
+  const v = raw == null || raw === "" ? NaN : Number(raw);
+  return Math.min(180, Math.max(10, Number.isFinite(v) ? Math.round(v) : DEFAULT_SETTINGS[key]));
 }
+export function configuredRoundRest() { return configuredRoundRestFor(null); }
 export function configuredSectionRest() {
   const v = Number(settings.sectionRestSeconds);
   return Math.min(90, Math.max(5, Number.isFinite(v) ? Math.round(v) : DEFAULT_SETTINGS.sectionRestSeconds));
@@ -2914,7 +2929,10 @@ function migratePrizeIds() {
 }
 
 /* R-A (16 Dec 2026): 15 s between rounds. A saved round rest still at the old
-   default (25 s) moves to 15 once; a value a grown-up chose stays. */
+   default (25 s) moves to 15 once; a value a grown-up chose stays. Since
+   17 Dec 2026 that setting is the morning stretch's; the warm-up (10 s) and
+   the main set (25 s) have their own keys, with no migration: no device has a
+   saved value for them. */
 export function migrateRoundRest() {
   if (settings.roundRest15Done) return false;
   const patch = { roundRest15Done: true };

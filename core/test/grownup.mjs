@@ -121,4 +121,23 @@ ok(/data-app-version style/.test(draw("settings").html), "Settings keeps its ver
   ok(words < 400, "Overview: under 400 words: " + words);
 }
 
+/* ---- Round breaks per block (17 Dec 2026): three steppers on Settings ---- */
+{
+  localStorage.clear(); store.migrate();
+  const html = draw("settings").html;
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  for (const [label, key, val] of [["Rest between warm-up rounds", "warmupRoundRestSeconds", 10],
+                                   ["Rest between main rounds", "mainRoundRestSeconds", 25],
+                                   ["Rest between morning-stretch rounds", "roundRestSeconds", 15]]) {
+    ok(text.includes(label + " − " + val + "s +"), "Settings: \"" + label + "\" shows " + val + " s");
+    ok(html.includes('data-arg="' + key + '|-5|10|90"') && html.includes('data-arg="' + key + '|5|10|90"'),
+       "Settings: " + label + " steps by 5, from 10 to 90");
+  }
+  ok(!/Rest between rounds/.test(text), "Settings: the one \"Rest between rounds\" stepper is gone");
+  ok(text.includes("Rest between moves") && text.includes("Rest between sections"), "Settings: the moves and sections steppers stay");
+  store.updateSettings({ mainRoundRestSeconds: 30 });
+  ok(draw("settings").html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").includes("Rest between main rounds − 30s +"), "Settings: a changed main round rest shows");
+  localStorage.clear(); store.migrate();
+}
+
 console.log(`✓ grown-up zone layout passed (${passed} assertions)`);
