@@ -812,7 +812,9 @@ function settingsTab(vm) {
       <div style="font-size:13px;font-weight:700;color:var(--ink-soft);margin-top:6px;line-height:1.5;">How fast the coach talks, separate from how she sounds. Slow gives her time to hear the move before the timer starts.</div>
     </div>
     ${[["Rest between moves", "exerciseRestSeconds", vm.settingsExRest, 1, 3, 15],
-       ["Rest between rounds", "roundRestSeconds", vm.settingsRndRest, 5, 10, 90],
+       ["Rest between warm-up rounds", "warmupRoundRestSeconds", vm.settingsWarmRndRest, 5, 10, 90],
+       ["Rest between main rounds", "mainRoundRestSeconds", vm.settingsMainRndRest, 5, 10, 90],
+       ["Rest between morning-stretch rounds", "roundRestSeconds", vm.settingsRndRest, 5, 10, 90],
        ["Rest between sections", "sectionRestSeconds", vm.settingsSecRest, 5, 10, 90]].map(([label, key, val, step, min, max]) => `
     <div>
       <div style="font-weight:900;font-size:13px;letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--ink-soft);margin-bottom:9px;">${label}</div>

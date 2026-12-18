@@ -122,7 +122,7 @@ function makeClock() {
 export async function runSession(opts, script = {}) {
   if (opts.wipe !== false) { localStorage.clear(); store.migrate(); }
   store.updateSettings({ coachVoiceOn: false, exerciseRestSeconds: 3,
-    roundRestSeconds: 10, sectionRestSeconds: 5, cloudMirror: false });
+    roundRestSeconds: 10, warmupRoundRestSeconds: 10, mainRoundRestSeconds: 10, sectionRestSeconds: 5, cloudMirror: false });
   if (opts.gateUnlocked) store.saveGate({ unlocked: true, cleanWeeks: [] });
   if (opts.seed) opts.seed();
   const clock = makeClock();

@@ -16,7 +16,7 @@ import { DAYS, BLOCK_ORDER, BLOCK_LABEL, LIGHT_ROUNDS, LIGHT_SESSION_POLICY, SID
          exWork, exRepsDetail, exPrescription, prescriptionSegments, repSeconds, doseLines,
          needsSetup, SETUP_SECONDS,
          VALGUS_FLOOR, VALGUS_PROGRESSIONS, STEPS, MORNING, MORNING_ROUNDS, WARMUP_ROUNDS, stationMove } from "./data.js";
-import { settings, configuredExerciseRest, configuredRoundRest, configuredSectionRest, saveSession, logEvent,
+import { settings, configuredExerciseRest, configuredRoundRestFor, configuredSectionRest, saveSession, logEvent,
          loadDayProgress, saveDayProgress, clearDayProgress, gateLocked, creditValgusWeek, addSkipRecord,
          addXp, pendingDrawCount, claimSessionXp, athleteId, noteSessionXpAwarded, patchSession, sessionKey,
          XP_VERSION, flaggedMoves, isAbnormalCheck, stampReadinessOutcome, loadSessions, stationStep,
@@ -641,7 +641,6 @@ export function workPlanSecs(ex) {
 export function stepPlanSecs(circuits) {
   const out = [];
   const exRest = configuredExerciseRest();
-  const roundRest = configuredRoundRest();
   let pending = 0;
   (circuits || []).forEach((c, ci) => {
     for (let r = 1; r <= c.rounds; r++) {
@@ -654,8 +653,9 @@ export function stepPlanSecs(circuits) {
         pending = gap; lastChange = gap;
       });
       if (lastChange != null) pending -= lastChange;
-      // R-A (16 Dec 2026): every round rests the round-rest setting (15 s).
-      if (r < c.rounds) pending += roundRest;
+      // The block's own round break (17 Dec 2026): warm-up 10 s, main set
+      // 25 s, morning stretch 15 s — see configuredRoundRestFor.
+      if (r < c.rounds) pending += configuredRoundRestFor(c.block);
     }
     if (ci < circuits.length - 1) pending += configuredSectionRest();
   });
@@ -670,7 +670,6 @@ export const FIRST_STEP_LEAD_SECS = 5;
 export function estimateSessionSecs(circuits) {
   let total = 0;
   const exRest = configuredExerciseRest();
-  const roundRest = configuredRoundRest();
   circuits.forEach(c => {
     for (let r = 1; r <= c.rounds; r++) {
       let exInRound = 0, restAfter = 0, lastChange = null;
@@ -690,9 +689,9 @@ export function estimateSessionSecs(circuits) {
       });
       // Rest between moves: the gap after every move but the last of the round.
       total += Math.max(0, restAfter - (lastChange == null ? 0 : lastChange));
-      // Every round rests the round-rest setting (R-A, 16 Dec 2026: 15 s; it
-      // was the station change, 10 s, in the main set since round 16).
-      if (r < c.rounds) total += roundRest;
+      // The block's own round break (17 Dec 2026): warm-up 10 s, main set
+      // 25 s, morning stretch 15 s — the same call the runner makes.
+      if (r < c.rounds) total += configuredRoundRestFor(c.block);
     }
   });
   total += Math.max(0, circuits.length - 1) * configuredSectionRest();
@@ -3110,9 +3109,9 @@ export async function startSession({ dayKey, light = "green", mode = null, sugge
         if (wentBack()) { back(); continue; }
         if (voiceOn()) speakIfIdle("Did that feel different from the first round? Just ask yourself.");
         const leadTime = upcomingEx && HARD_EXERCISES.has(upcomingEx.name) ? 8 : 5;
-        // R-A (16 Dec 2026): every round rests the round-rest setting, 15 s
-        // (the main set used its 10 s station change since round 16).
-        const roundGap = configuredRoundRest();
+        // The block's own round break (17 Dec 2026): warm-up 10 s, main set
+        // 25 s, morning stretch 15 s. Never the 10 s station change.
+        const roundGap = configuredRoundRestFor(circuit.block);
         const result = await countdown(roundGap + setupSecs(upcomingEx), {
           since: restSince,
           onTick: (rem) => {

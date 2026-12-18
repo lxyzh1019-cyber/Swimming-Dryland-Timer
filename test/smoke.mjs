@@ -1136,7 +1136,9 @@ ok(data.prescriptionSegments(data.normalizePrescription({ reps: 8, dirs: 4 })).l
    session estimates the circuits it is about to run, prepMenu and all rounds
    included. */
 const mondayCircuits = engine.assembleCircuits("monday", "green");
-ok(tvm.planStats("monday").mins === Math.max(1, Math.round(engine.estimateSessionSecs(mondayCircuits) / 60)),
+// The card adds the 8 s every sitting starts with (SESSION_START_SECS, D2 A of 11 Dec 2026, sittingMins).
+// This line left it out and passed only by rounding, until Monday reached 1463 s (17 Dec 2026).
+ok(tvm.planStats("monday").mins === Math.max(1, Math.round((engine.estimateSessionSecs(mondayCircuits) + engine.SESSION_START_SECS) / 60)),
    "the day card's minutes are the session's own estimate, not a stale authored number");
 ok(tvm.planStats("tuesday").moves === new Set(engine.assembleCircuits("tuesday", "green")
      .flatMap(c => c.exercises.map(e => e.name))).size,
@@ -1250,7 +1252,7 @@ function pinClock(iso) {
 async function runSession(opts, script = {}) {
   localStorage.clear();
   store.migrate();
-  store.updateSettings({ coachVoiceOn: !!opts.voice, exerciseRestSeconds: 3, roundRestSeconds: 10, sectionRestSeconds: 5, cloudMirror: false });
+  store.updateSettings({ coachVoiceOn: !!opts.voice, exerciseRestSeconds: 3, roundRestSeconds: 10, warmupRoundRestSeconds: 10, mainRoundRestSeconds: 10, sectionRestSeconds: 5, cloudMirror: false });
   if (opts.gateUnlocked) store.saveGate({ unlocked: true, cleanWeeks: [] });
   // Runs after the wipe and before the session starts — the only place a test
   // can put state on the device that the session will then read.
@@ -2625,7 +2627,7 @@ ok(store.settings.coachSpeechOn === true && store.settings.timerSoundsOn === tru
 localStorage.clear(); store.migrate();
 /* Simulate a BACKGROUNDED tab: real time passes, but the 1s interval barely
    fires. The old `elapsed += 1` counter recorded only the ticks it got. */
-store.updateSettings({ cloudMirror: false, coachVoiceOn: false, exerciseRestSeconds: 3, roundRestSeconds: 5, sectionRestSeconds: 3 });
+store.updateSettings({ cloudMirror: false, coachVoiceOn: false, exerciseRestSeconds: 3, roundRestSeconds: 5, warmupRoundRestSeconds: 5, mainRoundRestSeconds: 5, sectionRestSeconds: 3 });
 const bgClock = makeClock();
 engine.exitSession();
 const bgRun = engine.startSession({ dayKey: "monday", light: "red", gateUnlocked: true });
@@ -2667,7 +2669,7 @@ ok(bgRow.pausedSecs >= 19, "with the paused span recorded separately");
 
 /* --- A. the coach state is readable without any speech at all ---------- */
 localStorage.clear(); store.migrate();
-store.updateSettings({ coachSpeechOn: false, timerSoundsOn: false, exerciseRestSeconds: 3, roundRestSeconds: 5, sectionRestSeconds: 3, cloudMirror: false });
+store.updateSettings({ coachSpeechOn: false, timerSoundsOn: false, exerciseRestSeconds: 3, roundRestSeconds: 5, warmupRoundRestSeconds: 5, mainRoundRestSeconds: 5, sectionRestSeconds: 3, cloudMirror: false });
 let sawSet = false, sawRep = false, sawSide = false, repsMonotonic = true, lastRep = 0;
 await runSession({ dayKey: "monday", light: "red", gateUnlocked: true }, {
   onTick: (ms, sess) => {
@@ -5019,6 +5021,8 @@ const SPORT_STRETCH = "Kneeling Shin Stretch (Kneeling Ankle Stretch)";
   // The seconds were re-frozen on 11 Dec 2026 (item 7: the estimate counts the steps between clocks); the keys and doses are unchanged.
   // Re-frozen on 14 Dec 2026 (F5): Wed, Thu and Sat start the physio station on another of its three moves, so that
   // station's first dose changed and the Yellow and Red minutes moved with the moves they now run; Green is the same to the second.
+  // Seconds re-frozen on 17 Dec 2026 (round breaks per block: warm-up 10 s, main 25 s): Mon–Sat green +15 s, yellow +5 s,
+  // red −5 s exactly, Sunday the same; the keys and doses are unchanged.
   localStorage.clear(); store.migrate();
   const fs = await import("node:fs");
   const before = JSON.parse(fs.readFileSync(new URL("./rev9-day-baseline.json", import.meta.url), "utf8"));
